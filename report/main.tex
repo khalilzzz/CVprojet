@@ -81,7 +81,7 @@ generated clip, and in which direction. Building a detector is not the goal.
   \item A numpy implementation of the algorithms of Sessions 3, 4 and 7 that we use (RANSAC,
         normalized 8-point algorithm, Sampson distance as RANSAC residual, cameras from $F$, linear
         triangulation, camera DLT), checked against OpenCV and on synthetic scenes with known
-        ground truth (65 unit tests in all).
+        ground truth (54 unit tests in all).
   \item Four per-frame measures (image motion, three-view reprojection error, texture change after
         flow compensation, high-frequency share of the noise), kept after a screening of eleven.
   \item A study of 15 real / generated pairs at 1080p (\texttt{python -m src.eval.pair\_study}):
@@ -116,9 +116,8 @@ main idea of our three-view measure. A full Structure-from-Motion system such as
 Ojha et al.\ \cite{ojha2023} showed that a linear probe on the features of a frozen CLIP model
 \cite{radford2021} generalizes across image generators better than a network trained end to end.
 For videos, GenVidBench \cite{genvidbench} and AIGVDBench \cite{aigvdbench} show that detectors
-generalize poorly to new generators. The code has a CLIP baseline and a ViF-Bench
-\cite{vifbench} pipeline; they are not part of the results of this report
-(Section~\ref{sec:limits}).
+generalize poorly to new generators. We do not train a detector: our clips are too few, and the
+question is which measures differ, not how well a classifier separates the clips.
 
 % ---------------------------------------------------------------------------
 \section{Data and protocol}
@@ -130,8 +129,6 @@ to the generator. The scenes are static or nearly static, filmed by a moving cam
 a suburb seen from a drone, a covered footbridge, roads, buildings. The study uses 15 pairs from
 13 real clips (\texttt{configs/pair\_study.yaml}): \texttt{vid5} has two generated versions
 (Gemini Omni and Seedance~2) and \texttt{vid14} has two generations; the other scenes have one.
-The generator of the other pairs is not yet recorded in \texttt{data/metadata.csv}.
-% TODO: generator of vid6, vid8 to vid21 in data/metadata.csv and here
 
 \paragraph{Normalization.}
 All clips of the study are 1080p. Real and generated clips go through the same steps: 24~fps,
@@ -455,11 +452,6 @@ between consecutive frames and may affect V3. The encoding chain before our norm
 between real and generated clips, which may affect I1. The generator of most pairs is not recorded,
 so we cannot say whether the patterns depend on it.
 
-\paragraph{Code not evaluated here.}
-The repository also has a per-video pipeline with classifiers grouped by scene, a CLIP linear-probe
-baseline, a ViF-Bench pipeline, a robustness experiment and a rigid-flow test with a learned depth
-map (V5, outside the course). Their earlier results used measures that we removed, and they were
-not run again after the change; they are not reported.
 
 % ---------------------------------------------------------------------------
 \section{Conclusion}

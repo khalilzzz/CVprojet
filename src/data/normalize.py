@@ -31,7 +31,7 @@ def _stamp(src: Path, cfg: dict) -> dict:
 def normalize_video(src: Path, cfg: dict, out_dir: Path = PROCESSED, force: bool = False,
                     name: str | None = None) -> Path:
     """Re-encode one video. Returns the path of the normalized file, named after ``name``
-    (the metadata id; default: the stem of the source file)."""
+    (default: the stem of the source file)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     name = name or src.stem
     dst, side = out_dir / f"{name}.mp4", out_dir / f"{name}.json"

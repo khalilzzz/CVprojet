@@ -9,17 +9,11 @@ For frame pairs (t, t+1):
    (|.| < 0.5 + 0.05 |f|), which removes occlusions and flow failures,
 3. warp the high-pass part (fine texture) of frame t+1 onto frame t and take the median
    residual on the kept pixels, divided by the noise level of the frame: ``v3_hf_res_norm``.
-
-The feature of a video is the median over pairs.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 import cv2
 import numpy as np
-
-from src.data.frames import read_frames
 
 CODE_VERSION = "v3-2026-11-30a"
 FB = dict(pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0)
@@ -80,11 +74,3 @@ def frames_features(frames: list[np.ndarray], stride: int, max_pairs: int) -> di
                np.isfinite([r[k] for r in rows]).any() else np.nan) for k in FEATURES}
     out["v3_n_pairs"] = len(rows)
     return out
-
-
-def video_features(path: Path, cfg: dict) -> dict:
-    """cfg: keys ``frames`` and ``v3`` of the pipeline config."""
-    fr, c = cfg["frames"], cfg["v3"]
-    vf = read_frames(path, skip_s=fr["skip_s"], crop_bottom=fr["crop_bottom"],
-                     crop_top=fr["crop_top"], duration_s=fr.get("duration_s"))
-    return frames_features(vf.frames, c["stride"], c["max_pairs"])

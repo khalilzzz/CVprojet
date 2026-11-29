@@ -42,18 +42,6 @@ from src.utils.config import load_config  # noqa: E402
 OUT = ROOT / "results" / "demo"
 
 
-def display_name(path: Path) -> str:
-    """File id, plus the generator recorded in data/metadata.csv if any."""
-    try:
-        from src.data.ingest import read_metadata
-        md = read_metadata()
-        row = md[md["id"] == path.stem]
-        gen = str(row["generator"].iloc[0]) if len(row) else ""
-    except Exception:                                   # no metadata: the name alone
-        gen = ""
-    return f"{path.stem}  ({gen})" if gen and gen != "unknown" else path.stem
-
-
 def timeline(n: int, fps_src: float, chapters: list[dict], fps_out: float, speed) -> list[tuple[int, str]]:
     """(source frame, chapter) of each output frame. speed "auto": the clip fills all chapters."""
     bounds = np.cumsum([0.0] + [float(c["seconds"]) for c in chapters])
@@ -201,7 +189,7 @@ def main() -> None:
     fps_out = float(cfg["demo"].get("fps_out", 24))
     tl = timeline(n, fps[0], chapters, fps_out, speed)
     if not args.no_video:
-        rend = render.Renderer((display_name(paths[0]), display_name(paths[1])), tuple(colour),
+        rend = render.Renderer((paths[0].stem, paths[1].stem), tuple(colour),
                                tuple(meas), tuple(series), fps[0], cfg["demo"], [c["key"] for c in chapters],
                                verdict=verd)
         write_mp4(out, (rend.frame(src, ch) for src, ch in tl), fps_out, len(tl))

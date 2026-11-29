@@ -32,7 +32,6 @@ Thumbs.db
 # Course material (slides, lab code): kept locally, not published
 course/
 CLAUDE.md
-gpuecole.md
 
 # LaTeX build files
 report/*.aux

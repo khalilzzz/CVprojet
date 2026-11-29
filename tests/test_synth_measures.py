@@ -9,7 +9,6 @@ import copy
 
 import pytest
 
-from src.data.frames import VideoFrames
 from src.features import video_epipolar as v1
 from src.geometry.synth_video import render_video
 from src.utils.config import load_config
@@ -19,12 +18,9 @@ N = 64
 
 def _measures(**kw):
     cfg = copy.deepcopy(load_config("configs/pipeline.yaml"))
-    cfg["v1"]["deltas"] = [1, 20]
     cfg["v1"]["three_view"]["gaps"] = [5, 24]
     frames = render_video(seed=0, n_frames=N, **kw)["frames"]
-    vf = VideoFrames(frames, 24.0, 0, frames[0].shape, frames[0].shape, list(range(N)), 24.0,
-                     [k / 24 for k in range(N)])
-    pairs, trip, _ = v1.analyse_frames(vf, "synthetic", cfg, 0)
+    trip = v1.three_view_table(frames, "synthetic", cfg, 0)
     r = trip[trip["valid"]].groupby("delta")["reproj3_med_px"].median()
     return dict(reproj_growth=r[24] / r[5])
 

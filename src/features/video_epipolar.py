@@ -15,30 +15,22 @@ between the first two frames are triangulated, the third camera is estimated by 
 RANSAC, and ``reproj3_med_px`` is the median reprojection error in the third frame. A rigid
 scene seen by a camera reprojects within the localisation noise of the points.
 
-Used by ``python -m src.run``. One video alone:
-    python -m src.features.video_epipolar data/processed/videos/vid4real.mp4
+Used frame by frame by the demo and the pair study (src/demo/measure.py).
 """
 from __future__ import annotations
 
-import argparse
 import zlib
-from pathlib import Path
 
 import cv2
 import numpy as np
 import pandas as pd
 
-from src.data.frames import read_frames
 from src.geometry.fundamental import estimate_F_ransac
 from src.geometry.multiview import three_view_error
-from src.utils.config import load_config
 
-CODE_VERSION = "v1-2026-11-30a"     # change it to invalidate the cache of this feature
-TRIPLET_METRICS = ["reproj3_med_px", "n_tracks"]
-PAIR_COLUMNS = ["video", "delta", "t", "t0_s", "t1_s", "n_matches", "valid", "median_flow_px"]
-TRIPLET_COLUMNS = ["video", "delta", "t", "t0_s", "t1_s", "valid", "n_tracks", "reproj3_med_px",
-                   "reproj3_q90_px", "reproj3_inlier_ratio", "reproj12_med_px", "median_flow_px"]
-PAIR_METRICS = ["median_flow_px"]
+CODE_VERSION = "v1-2026-11-30a"     # part of the cache key of the demo measures
+TRIPLET_COLUMNS = ["video", "delta", "t", "valid", "n_tracks", "reproj3_med_px", "reproj3_q90_px",
+                   "reproj3_inlier_ratio", "reproj12_med_px", "median_flow_px"]
 
 
 def video_rng(seed: int, video_id: str) -> np.random.Generator:
@@ -171,90 +163,19 @@ def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
     return out
 
 
-# ---------------------------------------------------------------- one video
-def analyse_frames(vf, video_id: str, cfg: dict, seed: int = 0):
-    """All frame pairs and frame triplets of one clip (a VideoFrames object).
-
-    cfg has the key ``v1`` of configs/pipeline.yaml.
-    Returns (pairs table, triplets table, info); info holds the frames and one example pair
-    per gap.
-    """
+# ---------------------------------------------------------------- one clip
+def three_view_table(frames: list[np.ndarray], video_id: str, cfg: dict, seed: int = 0) -> pd.DataFrame:
+    """Three-view test on the triplets (t, t + k, t + 2k) of a list of grayscale frames, for
+    every gap k of ``cfg["v1"]["three_view"]["gaps"]``, one triplet every ``stride`` frames.
+    Used on the synthetic clips (tests/test_synth_measures.py): the growth of the error with k
+    sees a slowly deforming scene and not a blur."""
     v1 = cfg["v1"]
     rng = video_rng(seed, video_id)
-    m = v1["matching"]
-    feats = sift_features(vf.frames, m["n_features"], m.get("grid", (8, 8)))
-    rows, examples = [], {}
-    for delta in v1["deltas"]:
-        starts = list(range(0, len(vf.frames) - delta, v1["stride"]))
-        for k, t in enumerate(starts):
-            (p1, d1), (p2, d2) = feats[t], feats[t + delta]
-            mm = match_descriptors(d1, d2, m["ratio"], m.get("mutual", True))
-            x, xp = p1[mm[:, 0]], p2[mm[:, 1]]
-            row, F, mask = pair_stats(x, xp, vf.shape, rng, v1)
-            rows.append(dict(video=video_id, delta=delta, t=t, t0_s=vf.times[t],
-                             t1_s=vf.times[t + delta]) | row)
-            # keep the pair in the middle of the clip as the example of this gap
-            if F is not None and (delta not in examples or k <= len(starts) // 2):
-                examples[delta] = (t, x, xp, F, mask)
-    trip = []
-    tv = v1.get("three_view")
-    if tv:
-        for gap in tv["gaps"]:
-            for t in range(0, len(vf.frames) - 2 * gap, tv["stride"]):
-                out = triplet_stats(feats, t, gap, vf.shape, rng, v1)
-                trip.append(dict(video=video_id, delta=gap, t=t, t0_s=vf.times[t],
-                                 t1_s=vf.times[t + 2 * gap], valid=out is not None) | (out or {}))
-    # a video may have no valid pair or triplet: keep every column so later steps still work
-    pairs = pd.DataFrame(rows).reindex(columns=PAIR_COLUMNS)
-    triplets = pd.DataFrame(trip).reindex(columns=TRIPLET_COLUMNS)
-    return pairs, triplets, dict(frames=vf, examples=examples)
-
-
-def analyse_video(path: Path, video_id: str, cfg: dict, seed: int = 0):
-    """Read a normalized clip (key ``frames`` of the config) and analyse it."""
-    fr = cfg["frames"]
-    vf = read_frames(path, skip_s=fr["skip_s"], crop_bottom=fr["crop_bottom"],
-                     crop_top=fr["crop_top"], duration_s=fr.get("duration_s"),
-                     target_fps=fr.get("target_fps"), short_side=fr.get("short_side"))
-    return analyse_frames(vf, video_id, cfg, seed)
-
-
-def video_features(df: pd.DataFrame, trip: pd.DataFrame | None = None) -> dict:
-    """One feature vector per video: medians over pairs (and triplets), per gap."""
-    out = dict(video=df["video"].iloc[0], v1_frac_valid_pairs=float(df["valid"].mean()))
-    for delta, g in df.groupby("delta"):
-        out[f"v1_frac_valid_d{delta}"] = float(g["valid"].mean())
-        v = g[g["valid"]]
-        for col in PAIR_METRICS:
-            out[f"v1_{col}_d{delta}"] = float(v[col].median()) if len(v) else np.nan
-    if trip is not None and len(trip):
-        for gap, g in trip.groupby("delta"):
-            out[f"v1_frac_valid_triplets_g{gap}"] = float(g["valid"].mean())
-            v = g[g["valid"]]
-            for col in TRIPLET_METRICS:
-                out[f"v1_{col}_g{gap}"] = float(v[col].median()) if len(v) else np.nan
-    return out
-
-
-def main() -> None:
-    from src.eval import plots
-
-    ap = argparse.ArgumentParser()
-    ap.add_argument("videos", nargs="+")
-    ap.add_argument("--config", default="configs/pipeline.yaml")
-    ap.add_argument("--out", default="results/v1_single")
-    args = ap.parse_args()
-    cfg = load_config(args.config)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for v in args.videos:
-        path = Path(v)
-        df, trip, info = analyse_video(path, path.stem, cfg, cfg["seed"])
-        df.to_csv(out / f"v1_pairs_{path.stem}.csv", index=False)
-        trip.to_csv(out / f"v1_triplets_{path.stem}.csv", index=False)
-        plots.video_sheet(df, info, out / f"v1_sheet_{path.stem}.png")
-        print(df[df["valid"]].groupby("delta")[PAIR_METRICS].median().round(3).to_string())
-
-
-if __name__ == "__main__":
-    main()
+    m, tv = v1["matching"], v1["three_view"]
+    feats = sift_features(frames, m["n_features"], m.get("grid", (8, 8)))
+    rows = []
+    for gap in tv["gaps"]:
+        for t in range(0, len(frames) - 2 * gap, tv["stride"]):
+            out = triplet_stats(feats, t, gap, frames[0].shape, rng, v1)
+            rows.append(dict(video=video_id, delta=gap, t=t, valid=out is not None) | (out or {}))
+    return pd.DataFrame(rows).reindex(columns=TRIPLET_COLUMNS)

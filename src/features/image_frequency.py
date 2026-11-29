@@ -10,17 +10,11 @@ For each frame (grayscale, after the same crop as V1):
 1. noise residual r = I - median3(I)   (the median filter removes the scene, keeps the noise),
 2. Hann window, 2D FFT of the central square, power spectrum of the residual,
 3. ``i1_hf_ratio``: share of the residual power above f = 0.25 cycles/pixel (0.5 = Nyquist).
-
-The feature of a video is the median over frames spread over the clip.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 import cv2
 import numpy as np
-
-from src.data.frames import read_frames
 
 CODE_VERSION = "i1-2026-11-30a"
 HF_CUT = 0.25          # cycles/pixel: above = high frequency
@@ -70,20 +64,3 @@ def frame_hf_ratio(gray: np.ndarray, c: dict) -> tuple[float, np.ndarray]:
 def frames_features(frames: list[np.ndarray], cfg: dict) -> dict:
     """I1 feature of a list of grayscale frames: median of the per-frame share."""
     return dict(i1_hf_ratio=float(np.median([frame_hf_ratio(g, cfg)[0] for g in frames])))
-
-
-def video_features(path: Path, cfg: dict) -> dict:
-    """cfg: keys ``frames`` and ``i1`` of the pipeline config."""
-    fr, c = cfg["frames"], cfg["i1"]
-    vf = read_frames(path, skip_s=fr["skip_s"], crop_bottom=fr["crop_bottom"],
-                     crop_top=fr["crop_top"], duration_s=fr.get("duration_s"))
-    idx = np.unique(np.linspace(0, len(vf.frames) - 1, c["n_frames"]).round().astype(int))
-    return frames_features([vf.frames[i] for i in idx], c)
-
-
-def image_features(path: Path, cfg: dict) -> dict:
-    """I1 feature of one still image (cfg: key ``i1``)."""
-    g = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-    if g is None:
-        raise IOError(f"cannot read image {path}")
-    return frames_features([g], cfg["i1"])

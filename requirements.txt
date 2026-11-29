@@ -1,26 +1,9 @@
-# Core (needed now)
 numpy
 scipy
-opencv-contrib-python
+opencv-contrib-python   # SIFT, Farneback flow, median filter, video reading; checks of our F in the tests
 pyyaml
-pytest
-matplotlib
 pandas
-scikit-image
-scikit-learn
-imageio-ffmpeg   # ffmpeg binary for src/data/normalize.py
-psutil           # free-RAM check in src/run.py
-huggingface_hub  # download of public benchmarks (src/data/vifbench.py)
-torch            # CLIP baseline (src/models/baseline_clip.py); GPU if available
-torchvision
-open_clip_torch
-transformers    # Depth Anything V2 for V5 (src/features/video_rigidflow.py)
-pillow
-
-# Later phases (install when needed)
-# kornia
-# pycolmap
-# lightglue @ git+https://github.com/cvg/LightGlue.git
-# PyMaxflow
-# diffusers
-# gsplat  (bonus V4, NVIDIA GPU required)
+matplotlib              # heatmap of the pair study, synthetic geometry figure, fonts of the demo
+pillow                  # text of the demo frames
+imageio-ffmpeg          # ffmpeg binary for src/data/normalize.py and the demo MP4
+pytest

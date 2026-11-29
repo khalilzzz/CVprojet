@@ -1,9 +1,8 @@
-"""Tests of the video pipeline pieces: frame reading, keypoint selection, matching, pair statistics."""
+"""Tests of the V1 pieces: frame reading, keypoint selection, matching, pair statistics."""
 import cv2
 import numpy as np
-import pytest
 
-from src.data.frames import read_frames
+from src.demo.measure import read_clip
 from src.features.video_epipolar import (match_descriptors, pair_stats, select_on_grid,
                                          video_rng)
 from src.geometry.synthetic import two_view_scene
@@ -35,31 +34,19 @@ def _index(frame):
     return 16 * int(round((left - 8) / 16)) + int(round((right - 8) / 16))
 
 
-def test_read_frames_skip_and_duration(tmp_path):
+def test_read_clip_skip_and_duration(tmp_path):
     p = tmp_path / "v.avi"
     _write_video(p, n=90, fps=30)
-    vf = read_frames(p, skip_s=0.5, duration_s=1.0)
-    assert vf.indices[0] == 15 and vf.indices[-1] == 45
-    assert [_index(f) for f in vf.frames] == vf.indices          # frames match their index
-    assert vf.times[0] == pytest.approx(0.5, abs=1e-3)
+    frames, fps = read_clip(p, dict(skip_s=0.5, duration_s=1.0))
+    assert fps == 30 and len(frames) == 30
+    assert [_index(f) for f in frames] == list(range(15, 45))     # frames match their index
 
 
-def test_read_frames_resamples_30_to_24_fps(tmp_path):
-    p = tmp_path / "v.avi"
-    _write_video(p, n=90, fps=30)
-    vf = read_frames(p, skip_s=0.0, target_fps=24, duration_s=2.0)
-    assert len(vf.frames) == 49                                   # 2 s at 24 fps, both ends
-    assert set(np.diff(vf.indices)) <= {1, 2}                     # every 5th source frame dropped
-    t = np.array(vf.indices) / 30.0
-    assert np.max(np.abs(t - np.arange(49) / 24.0)) <= 0.5 / 30 + 1e-6   # nearest frame in time
-
-
-def test_read_frames_crop_and_short_side(tmp_path):
+def test_read_clip_crops_the_bottom(tmp_path):
     p = tmp_path / "v.avi"
     _write_video(p, n=10, fps=24, size=(200, 100))
-    vf = read_frames(p, skip_s=0.0, crop_bottom=0.1, short_side=50)
-    assert vf.shape == (45, 100)                                  # 90 rows kept, then scale 0.5
-    assert vf.original_shape == (100, 200)
+    frames, _ = read_clip(p, dict(skip_s=0.0, crop_bottom=0.1))
+    assert frames[0].shape[:2] == (90, 200)
 
 
 def test_select_on_grid_spreads_keypoints():
