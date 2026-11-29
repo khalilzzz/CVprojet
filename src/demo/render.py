@@ -1,4 +1,4 @@
-# Cours : Sessions 1-7 : dessin des méthodes sur les images de la démo (points, droites épipolaires, points de fuite, flot, spectre)
+# Cours : Sessions 1-7 : dessin des méthodes sur les images de la démo (points, droites épipolaires, trois vues, flot, spectre)
 """Drawing of the demo frames (demo.py).
 
 Top: the real clip (left) and the generated clip (right), each with the overlay of the
@@ -30,7 +30,6 @@ EPI = (110, 230, 110)
 YELLOW = (40, 220, 255)
 REAL_C = (232, 150, 60)                # blue
 FAKE_C = (40, 145, 250)                # orange
-VP_COLORS = [(0, 210, 255), (255, 210, 0), (250, 100, 240)]   # yellow, cyan, magenta
 TEXT = (240, 240, 240)
 DIM = (140, 136, 130)
 
@@ -38,22 +37,20 @@ CHAPTERS = {
     "title": ("Réel ou IA ? Les méthodes du cours, image par image",
               "À gauche la vidéo réelle, à droite la vidéo générée à partir de sa première image. "
               "Chaque valeur est recalculée sur chaque image par notre code.", "Titre"),
-    "v1": ("V1 · Géométrie épipolaire (Sessions 3-4)",
+    "v1": ("V1 · Mouvement image et géométrie épipolaire (Sessions 3-4)",
            "Points SIFT appariés entre t−10 et t. Rouge : compatibles avec la matrice fondamentale F "
-           "(RANSAC + 8 points normalisé), gris : rejetés. Vert : droites épipolaires de F.", "V1 épipolaire"),
+           "(RANSAC + 8 points normalisé), gris : rejetés. Vert : droites épipolaires de F, qui se coupent "
+           "à l'épipôle. Valeur : mouvement médian des points, à comparer avant toute autre mesure.", "V1 épipolaire"),
     "tv": ("V1 · Test à trois vues (Session 7)",
            "Points suivis sur t−24, t−12 et t (trait rouge). Triangulation depuis les deux premières vues, "
            "caméra de la 3e vue par DLT + RANSAC. Jaune : erreur de reprojection ×20 ; gris : rejetés par RANSAC.", "Trois vues"),
-    "i2": ("I2 · Lignes parallèles et points de fuite (Sessions 1-3)",
-           "Segments LSD groupés par RANSAC : une couleur = une famille de droites parallèles en 3D, "
-           "qui convergent vers un point de fuite (pointillés). Gris : segments sans point de fuite.",
-           "I2 points de fuite"),
     "v3": ("V3 · Cohérence temporelle (Session 6)",
            "Flot optique de Farnebäck : l'image t−1 est recalée sur t. Couleur : détail fin qui change malgré "
            "la compensation du mouvement. Blanc : flot incohérent (occlusion).", "V3 flot"),
-    "i1": ("I1 · Empreinte fréquentielle (Sessions 1-2)",
-           "Fond : résidu de bruit (image − filtre médian). Encart : son spectre de Fourier moyenné sur les "
-           "images vues ; un point isolé brillant = motif périodique d'upsampling.", "I1 spectre"),
+    "i1": ("I1 · Bruit en haute fréquence (Sessions 1-2)",
+           "Fond : résidu de bruit (image − filtre médian). Encart : son spectre de Fourier, moyenné sur les "
+           "images vues. Hors du cercle : haute fréquence (f > 0,25). Le bruit d'un capteur y met une grande "
+           "part de son énergie.", "I1 spectre"),
     "summary": ("Bilan · médiane sur tout le clip",
                 "Même scène, même traitement. Verdict : erreur à trois vues comparée à mouvement égal, "
                 "intervalle à 95 % par bootstrap. Comparaison de deux clips, pas un détecteur.", "Bilan"),
@@ -107,20 +104,6 @@ def _line_ends(l: np.ndarray, iw: int, ih: int):
     return (-(b * -ih + c) / a, -ih), (-(b * 2 * ih + c) / a, 2 * ih)
 
 
-def _dashed(img, p, q, color, dash=12, gap=9, thickness=1):
-    p, q = np.asarray(p, float), np.asarray(q, float)
-    L = np.linalg.norm(q - p)
-    if L < 1:
-        return
-    u = (q - p) / L
-    s = 0.0
-    while s < L:
-        a, b = p + u * s, p + u * min(s + dash, L)
-        cv2.line(img, (int(a[0] * S), int(a[1] * S)), (int(b[0] * S), int(b[1] * S)), color,
-                 thickness, cv2.LINE_AA, shift=4)
-        s += dash + gap
-
-
 # ---------------------------------------------------------------- overlays of the methods
 def draw_v1(img, m: dict, g, shape, d: dict) -> None:
     v = m.get("v1")
@@ -162,34 +145,6 @@ def draw_three_view(img, m: dict, g, d: dict) -> None:
         cv2.circle(img, _p(a3, g), 3 * S, RED, -1, cv2.LINE_AA, shift=4)
 
 
-def draw_i2(img, m: dict, g, shape) -> None:
-    f = m.get("i2")
-    if not f:
-        return
-    seg, lab, vps = f["segments"], f["labels"], f["vps"]
-    ih, iw = shape
-    over = img.copy()
-    for k, vp in enumerate(vps):
-        if abs(vp[2]) < 1e-12:
-            continue
-        u = vp[:2] / vp[2]
-        if not (-2 * iw < u[0] < 3 * iw and -2 * ih < u[1] < 3 * ih):
-            continue                                       # far away: lines nearly parallel in the image
-        fam = np.flatnonzero(lab == k)
-        length = np.hypot(seg[fam, 2] - seg[fam, 0], seg[fam, 3] - seg[fam, 1])
-        vp_px = np.array(_p(u, g), float) / S
-        for j in fam[np.argsort(-length)][:10]:
-            mid = 0.5 * (seg[j, :2] + seg[j, 2:])
-            _dashed(over, np.array(_p(mid, g), float) / S, vp_px, VP_COLORS[k % 3])
-        if 0 <= vp_px[0] < PW and 0 <= vp_px[1] < PH:
-            cv2.circle(over, (int(vp_px[0] * S), int(vp_px[1] * S)), 10 * S, VP_COLORS[k % 3], 2,
-                       cv2.LINE_AA, shift=4)
-    cv2.addWeighted(over, 0.55, img, 0.45, 0, dst=img)
-    for j in range(len(seg)):
-        c, th = (VP_COLORS[lab[j] % 3], 3) if lab[j] >= 0 else (GREY, 1)
-        cv2.line(img, _p(seg[j, :2], g), _p(seg[j, 2:], g), c, th, cv2.LINE_AA, shift=4)
-
-
 def draw_v3(img, m: dict, g, size) -> None:
     v = m.get("v3")
     if not v:
@@ -211,24 +166,14 @@ def draw_i1(img, gray: np.ndarray, s1: dict, g, size, labels: list) -> None:
     r = cv2.resize(np.clip(r * 12, 0, 255).astype(np.uint8), (nw, nh), interpolation=cv2.INTER_AREA)
     region = img[oy:oy + nh, ox:ox + nw]
     region[:] = cv2.addWeighted(region, 0.25, cv2.cvtColor(r, cv2.COLOR_GRAY2BGR), 0.9, 0)
-    # spectrum inset and radial profile, bottom right of the clip
-    sz = 170
+    # spectrum inset, bottom right of the clip; the circle is f = 0.25 (the inset spans -0.5..0.5)
+    sz = 200
     x0, y0 = ox + nw - sz - 12, oy + nh - sz - 12
-    inset = cv2.applyColorMap(cv2.resize(s1["inset"], (sz, sz)), cv2.COLORMAP_MAGMA)
-    img[y0:y0 + sz, x0:x0 + sz] = inset
+    img[y0:y0 + sz, x0:x0 + sz] = cv2.applyColorMap(cv2.resize(s1["inset"], (sz, sz)), cv2.COLORMAP_MAGMA)
+    cv2.circle(img, (x0 + sz // 2, y0 + sz // 2), sz // 4, (120, 230, 120), 1, cv2.LINE_AA)
     cv2.rectangle(img, (x0 - 1, y0 - 1), (x0 + sz, y0 + sz), TEXT, 1)
-    pw_, ph_ = 190, sz
-    px0 = x0 - pw_ - 14
-    cv2.rectangle(img, (px0, y0), (px0 + pw_, y0 + ph_), (30, 30, 30), -1)
-    prof = np.asarray(s1["prof"], float)
-    if np.isfinite(prof).all() and np.ptp(prof) > 0:
-        yy = y0 + ph_ - 10 - (prof - prof.min()) / np.ptp(prof) * (ph_ - 34)
-        xx = px0 + 8 + np.linspace(0, pw_ - 16, len(prof))
-        cv2.polylines(img, [np.stack([xx, yy], 1).round().astype(np.int32)], False, (120, 200, 255),
-                      2, cv2.LINE_AA)
-    for xl, wl, text in ((x0, sz, "spectre FFT du résidu"), (px0, pw_, "profil radial")):
-        cv2.rectangle(img, (xl - 1, y0 - 26), (xl + wl, y0 - 1), (30, 30, 30), -1)
-        labels.append(((xl + wl // 2, y0 - 13), text, 15, TEXT, False, "mm"))
+    cv2.rectangle(img, (x0 - 1, y0 - 26), (x0 + sz, y0 - 1), (30, 30, 30), -1)
+    labels.append(((x0 + sz // 2, y0 - 13), "spectre FFT du résidu", 15, TEXT, False, "mm"))
 
 
 # ---------------------------------------------------------------- whole frame
@@ -262,8 +207,6 @@ class Renderer:
             draw_v1(img, m, g, shape, self.d)
         elif chapter == "tv":
             draw_three_view(img, m, g, self.d)
-        elif chapter == "i2":
-            draw_i2(img, m, g, shape)
         elif chapter == "v3":
             draw_v3(img, m, g, size)
         elif chapter == "i1":
@@ -315,24 +258,24 @@ class Renderer:
             labels.append(((int(x + 10), 662), name, 15, BG if cur else DIM, cur, "lm"))
             x = int(x + wtxt + 32)
         # table
-        y0, rh = 694, 32
+        y0, rh = 700, 72
         cols = dict(real=930, fake=1060, gap=1185, sx0=1225, sx1=W - 40)
         labels += [((40, y0), "indicateur", 15, DIM, False, "lm"),
                    ((cols["real"], y0), "réel", 15, REAL_C, True, "rm"),
                    ((cols["fake"], y0), "IA", 15, FAKE_C, True, "rm"),
                    ((cols["gap"], y0), "écart IA", 15, DIM, False, "rm"),
                    ((cols["sx0"], y0), "valeur image par image au fil du clip", 15, DIM, False, "lm")]
-        for r, (key, label, chap, dec, kind) in enumerate(INDICATORS):
+        for r, (key, label, chap, dec) in enumerate(INDICATORS):
             yc = y0 + 22 + r * rh + rh // 2
             cur = chap == chapter or chapter == "summary"
             if cur:
                 cv2.rectangle(canvas, (24, yc - rh // 2 + 2), (W - 24, yc + rh // 2 - 2), ROW_HL, -1)
             vr, vf = self.series[0][key][1][tv], self.series[1][key][1][tv]
-            labels += [((40, yc), label, 18, TEXT if cur else DIM, False, "lm"),
-                       ((cols["real"], yc), fmt(vr, dec), 21, REAL_C if cur else DIM, cur, "rm"),
-                       ((cols["fake"], yc), fmt(vf, dec), 21, FAKE_C if cur else DIM, cur, "rm")]
+            labels += [((40, yc), label, 22, TEXT if cur else DIM, False, "lm"),
+                       ((cols["real"], yc), fmt(vr, dec), 26, REAL_C if cur else DIM, cur, "rm"),
+                       ((cols["fake"], yc), fmt(vf, dec), 26, FAKE_C if cur else DIM, cur, "rm")]
             if np.isfinite(vr) and np.isfinite(vf) and abs(vr) > 1e-9:
-                labels.append(((cols["gap"], yc), f"{(vf - vr) / abs(vr) * 100:+.0f} %", 17,
+                labels.append(((cols["gap"], yc), f"{(vf - vr) / abs(vr) * 100:+.0f} %", 21,
                                TEXT if cur else DIM, False, "rm"))
             self._spark(canvas, key, tv, yc, rh, cols["sx0"], cols["sx1"], cur)
 
@@ -349,7 +292,7 @@ class Renderer:
                    ((W // 2, y0 + 160), describe(v["main"]) + "  (à mouvement égal)", 24, TEXT, False, "mm")]
         y = y0 + 205
         for r in v["support"]:
-            mark = {"fake_higher": "IA plus haute", "real_higher": "réel plus haut",
+            mark = {"fake_higher": "IA plus haute", "real_higher": "IA plus basse",
                     "same": "pas d'écart", "n/a": "—"}[r["call"]]
             labels.append(((W // 2, y), f"appui · {describe(r)} · {mark}", 19, (200, 200, 200), False, "mm"))
             y += 30

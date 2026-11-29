@@ -20,25 +20,25 @@ Outcomes:
 - interval below 1: the real clip agrees less (it happens: moving objects, rolling shutter);
 - otherwise: no measurable difference.
 
-Supporting indicators (Sampson distance, V3 texture change) get the same fit and are shown as
-agreeing or not with the main judge. They do not change the verdict: on our own pairs, the
-Sampson distance also measures the rendering (vid4 control) and V3 changes direction between
-pairs.
+Supporting indicators (V3 texture change, I1 high-frequency share of the noise) get the same
+fit and are shown as agreeing or not with the main judge; they do not change the verdict. On
+our pairs (src/eval/pair_study.py) the generated clip usually has a larger texture change and
+a smaller high-frequency share, so "agreeing" means: V3 higher, I1 lower in the generated clip.
 
-Checked on our 6 pairs vid5 to vid10 (scratchpad audit of 2026-11-20): main judge above 1 on
-vid6, vid7 and vid9, not significant on vid10, below 1 on vid8, motions not comparable on vid5.
 This is a measurement on two clips, not a detector.
 """
 from __future__ import annotations
 
 import numpy as np
 
-DEFAULTS = dict(main="tv_err", support=["v1_sampson", "v3_hf"], motion="v1_motion",
+DEFAULTS = dict(main="tv_err", support=["v3_hf", "i1_hf"], motion="v1_motion",
                 min_motion_px=0.3, min_overlap=0.3, min_frames=24, n_boot=1000, block=12,
                 seed=0)
 
-LABELS = dict(tv_err="erreur à trois vues", v1_sampson="distance de Sampson",
-              v3_hf="changement de texture V3")
+LABELS = dict(tv_err="erreur à trois vues", v3_hf="changement de texture V3",
+              i1_hf="bruit en haute fréquence I1")
+# direction of each supporting indicator when the generated clip is the less camera-like one
+SENSE = dict(v3_hf="fake_higher", i1_hf="real_higher")
 
 
 def _clean(values: np.ndarray, motion: np.ndarray, min_motion: float):
@@ -115,7 +115,9 @@ def compare(real: dict, fake: dict, cfg: dict | None = None) -> dict:
         code, text = "real_less_coherent", "La vidéo réelle est la moins cohérente (objets mobiles ?)"
     else:
         code, text = "no_difference", "Pas de différence mesurable de géométrie entre les deux"
-    agree = [r for r in support if main["call"] in ("fake_higher", "real_higher") and r["call"] == main["call"]]
+    flip = {"fake_higher": "real_higher", "real_higher": "fake_higher"}
+    agree = [r for r in support if main["call"] in flip and r["call"] in flip
+             and (r["call"] == SENSE.get(r["key"], "fake_higher")) == (main["call"] == "fake_higher")]
     return dict(code=code, text=text, main=main, support=support, n_agree=len(agree),
                 min_overlap=c["min_overlap"])
 

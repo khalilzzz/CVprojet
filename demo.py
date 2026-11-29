@@ -1,7 +1,7 @@
 # Cours : Sessions 1-7 : démo côte à côte (vidéo réelle / vidéo générée), méthodes du cours appliquées image par image
 """Side-by-side demo: the real clip on the left, the generated clip on the right, the method
-of each chapter drawn on every frame (points in red, epipolar lines, parallel lines and
-vanishing points, flow residual, noise spectrum) and all values in a table below.
+of each chapter drawn on every frame (matched points in red and epipolar lines, three-view
+reprojection errors, flow residual, noise spectrum) and the four values in a table below.
 
     python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4
     python demo.py REAL FAKE --no-window          # only write the MP4
@@ -11,13 +11,13 @@ vanishing points, flow residual, noise spectrum) and all values in a table below
 
 Steps: the two clips are normalized like in the pipeline (24 fps, short side 720, cached in
 data/processed/videos/), every frame is measured by our code (SIFT + RANSAC + 8 points,
-three-view DLT, LSD + RANSAC vanishing points, Farnebäck flow, FFT; about 1 s per frame and
-per clip on several processes, cached in results/demo/cache/), then the demo is written to
+three-view DLT, Farnebäck flow, FFT; about 1 s per frame and per clip on several processes,
+cached in results/demo/cache/), then the demo is written to
 results/demo/<real>_vs_<fake>.mp4 and played in a window. The last chapter shows a comparative
 verdict (src/demo/verdict.py: three-view error of the two clips at equal motion). The values
 and the verdict are also written to results/demo/<real>_vs_<fake>.csv.
 
-Keys in the window: space pause, left / right arrow (or a / d) one frame, 1-7 chapter,
+Keys in the window: space pause, left / right arrow (or a / d) one frame, 1-6 chapter,
 f full screen, q or Esc quit. The video restarts at the end.
 """
 from __future__ import annotations
@@ -84,7 +84,7 @@ def write_mp4(path: Path, frames_iter, fps: float, n: int) -> None:
 
 def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
     """Play the MP4 in a window at its frame rate (keys: see the module docstring)."""
-    name = "Réel vs IA - démo (espace: pause, flèches: image, 1-7: chapitre, f: plein écran, q: quitter)"
+    name = "Réel vs IA - démo (espace: pause, flèches: image, 1-6: chapitre, f: plein écran, q: quitter)"
     cap = cv2.VideoCapture(str(path))
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cv2.namedWindow(name, cv2.WINDOW_NORMAL)

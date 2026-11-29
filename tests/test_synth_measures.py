@@ -2,9 +2,8 @@
 
 Three renderings of the same rigid scene and camera path (src/geometry/synth_video.py):
 clean, blurred (rendering change only), and slowly deformed (3D drift).
-- The raw Sampson distance goes up with blur: it is confounded with rendering.
-- The growth of the three-view reprojection error with the frame gap reacts to the drift
-  and not to the blur: it separates geometry from rendering.
+The growth of the three-view reprojection error with the frame gap reacts to the drift and
+not to the blur: it separates geometry from rendering.
 """
 import copy
 
@@ -26,18 +25,13 @@ def _measures(**kw):
     vf = VideoFrames(frames, 24.0, 0, frames[0].shape, frames[0].shape, list(range(N)), 24.0,
                      [k / 24 for k in range(N)])
     pairs, trip, _ = v1.analyse_frames(vf, "synthetic", cfg, 0)
-    s = pairs[pairs["valid"]].groupby("delta")["sampson_med_all"].median()
     r = trip[trip["valid"]].groupby("delta")["reproj3_med_px"].median()
-    return dict(sampson20=s[20], reproj_growth=r[24] / r[5])
+    return dict(reproj_growth=r[24] / r[5])
 
 
 @pytest.fixture(scope="module")
 def measures():
     return dict(clean=_measures(), blur=_measures(blur_sigma=1.5), drift=_measures(drift_px=4.0))
-
-
-def test_raw_sampson_is_confounded_with_rendering(measures):
-    assert measures["blur"]["sampson20"] > 1.15 * measures["clean"]["sampson20"]
 
 
 def test_three_view_growth_ignores_blur(measures):

@@ -9,8 +9,8 @@ def _series(motion, factor, rng, n=120, slope=0.5, noise=0.08):
     m = motion * np.exp(rng.normal(0, 0.3, n))
     err = factor * m ** slope * np.exp(rng.normal(0, noise, n))
     s = {"v1_motion": (m, None), "tv_err": (err, None)}
-    s["v1_sampson"] = (0.1 * err, None)
-    s["v3_hf"] = (np.full(n, 0.2) * np.exp(rng.normal(0, noise, n)), None)
+    s["v3_hf"] = (0.1 * err, None)                                   # follows the error
+    s["i1_hf"] = (0.8 / factor * np.exp(rng.normal(0, noise, n)), None)   # lower when generated
     return s
 
 
@@ -19,7 +19,8 @@ def test_generated_clip_with_larger_error_at_equal_motion():
     v = verdict.compare(_series(10, 1.0, rng), _series(10, 1.5, rng))
     assert v["code"] == "fake_less_coherent"
     assert 1.3 < v["main"]["ratio"] < 1.7 and v["main"]["lo"] > 1
-    assert v["support"][0]["call"] == "fake_higher" and v["n_agree"] >= 1
+    assert v["support"][0]["call"] == "fake_higher" and v["support"][1]["call"] == "real_higher"
+    assert v["n_agree"] == 2                                             # V3 higher and I1 lower agree
 
 
 def test_more_motion_alone_is_not_a_violation():

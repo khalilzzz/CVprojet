@@ -1,4 +1,4 @@
-# Cours : Session 4 (Stereo) : erreurs épipolaires ; Session 3 : erreur de transfert d'une homographie
+# Cours : Session 4 (Stereo) : erreurs épipolaires
 """Residuals for two-view models. All distances are in pixels.
 
 Course convention: x'^T F x = 0 with x in image 1 and x' in image 2 (EP4 slide 98).
@@ -36,19 +36,3 @@ def symmetric_epipolar_distance(F: np.ndarray, x: np.ndarray, xp: np.ndarray) ->
     d2 = num / np.maximum(np.hypot(Fx[:, 0], Fx[:, 1]), 1e-300)
     d1 = num / np.maximum(np.hypot(Ftxp[:, 0], Ftxp[:, 1]), 1e-300)
     return 0.5 * (d1 + d2)
-
-
-def transfer_error(H: np.ndarray, x: np.ndarray, xp: np.ndarray) -> np.ndarray:
-    """One-way transfer error ||x' - H x||."""
-    return np.linalg.norm(from_h(to_h(x) @ H.T) - xp, axis=1)
-
-
-def symmetric_transfer_error(H: np.ndarray, x: np.ndarray, xp: np.ndarray) -> np.ndarray:
-    """Mean of ||x' - H x|| and ||x - H^-1 x'||. Returns +inf if H is singular."""
-    try:
-        Hinv = np.linalg.inv(H)
-    except np.linalg.LinAlgError:
-        return np.full(len(x), np.inf)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        e = 0.5 * (transfer_error(H, x, xp) + transfer_error(Hinv, xp, x))
-    return np.nan_to_num(e, nan=np.inf)

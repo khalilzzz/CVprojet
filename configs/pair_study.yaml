@@ -1,0 +1,26 @@
+# Study of our real / generated pairs (python -m src.eval.pair_study).
+# Every pair goes through the per-frame measures of the demo (src/demo/measure.py), at 1080p.
+# The measures are cached in results/demo/cache/, shared with demo.py.
+demo_config: configs/demo.yaml
+short_side: 1080           # all clips of the study are 1080p; pixel values are comparable between pairs
+output: results/pair_study
+n_boot: 2000               # moving-block bootstrap of the frames, 95 % interval
+block: 12                  # frames per bootstrap block (0.5 s at 24 fps)
+seed: 0
+
+pairs:                     # real, generated (paths from the repo root)
+  - [data/raw/videos/real/vid5.mp4,  data/raw/videos/fake/vid5fakeomni.mp4]
+  - [data/raw/videos/real/vid5.mp4,  data/raw/videos/fake/vid5fakeseedance2.mp4]
+  - [data/raw/videos/real/vid6.mp4,  data/raw/videos/fake/vid6fake.mp4]
+  - [data/raw/videos/real/vid8.mp4,  data/raw/videos/fake/vid8fake2.mp4]
+  - [data/raw/videos/real/vid9.mp4,  data/raw/videos/fake/vid9fake.mp4]
+  - [data/raw/videos/real/vid10.mp4, data/raw/videos/fake/vid10fake.mp4]
+  - [data/raw/videos/real/vid11.mp4, data/raw/videos/fake/vid11fake.mp4]
+  - [data/raw/videos/real/vid12.mp4, data/raw/videos/fake/vid12fake.mp4]
+  - [data/raw/videos/real/vid14.mp4, data/raw/videos/fake/vid14fake.mp4]
+  - [data/raw/videos/real/vid14.mp4, data/raw/videos/fake/vid14fake2.mp4]
+  - [data/raw/videos/real/vid15.mp4, data/raw/videos/fake/vid15fake.mp4]
+  - [data/raw/videos/real/vid16.mp4, data/raw/videos/fake/vid16fake.mp4]
+  - [data/raw/videos/real/vid17.mp4, data/raw/videos/fake/vid17fake.mp4]
+  - [data/raw/videos/real/vid20.mp4, data/raw/videos/fake/vid20fake.mp4]
+  - [data/raw/videos/real/vid21.mp4, data/raw/videos/fake/vid21fake.mp4]

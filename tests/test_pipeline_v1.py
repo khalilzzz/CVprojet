@@ -6,11 +6,10 @@ import pytest
 from src.data.frames import read_frames
 from src.features.video_epipolar import (match_descriptors, pair_stats, select_on_grid,
                                          video_rng)
-from src.geometry.synthetic import homography_scene, two_view_scene
+from src.geometry.synthetic import two_view_scene
 
 V1_CFG = dict(min_matches=16,
-              fundamental=dict(normalization="course", threshold_px=1.5, p=0.99, max_iters=2000),
-              homography=dict(threshold_px=3.0, p=0.99, max_iters=1000))
+              fundamental=dict(normalization="course", threshold_px=1.5, p=0.99, max_iters=2000))
 
 
 def _write_video(path, n, fps, size=(96, 64)):
@@ -102,23 +101,16 @@ def test_match_descriptors_mutual_rejects_one_way_matches():
     assert both[:, 0].tolist() == [0]                             # only a0 is b0's nearest
 
 
-def test_pair_stats_general_scene_has_parallax():
+def test_pair_stats_finds_F_and_the_image_motion():
     rng = np.random.default_rng(2)
     sc = two_view_scene(rng, n=300, noise_px=0.3, outlier_ratio=0.1)
     row, F, mask = pair_stats(sc["x"], sc["xp"], sc["shape"], video_rng(0, "a"), V1_CFG)
-    assert row["valid"] and F is not None
-    assert row["inlier_ratio_F"] > 0.8
-    assert 0.0 <= row["h_cover"] < 0.7                            # a homography cannot explain it
-    assert row["parallax_px"] > 3.0
-
-
-def test_pair_stats_planar_scene_is_flagged_degenerate():
-    rng = np.random.default_rng(3)
-    sc = homography_scene(rng, n=300, noise_px=0.3, outlier_ratio=0.1, planar=True)
-    row, _, _ = pair_stats(sc["x"], sc["xp"], sc["shape"], video_rng(0, "a"), V1_CFG)
-    assert row["valid"]
-    assert row["h_cover"] > 0.95 and row["h_cover"] <= 1.0
-    assert row["parallax_px"] < 1.0
+    assert row["valid"] and F is not None and mask.mean() > 0.8
+    flow = np.median(np.linalg.norm(sc["xp"] - sc["x"], axis=1))
+    assert np.isclose(row["median_flow_px"], flow)
+    pair = row["median_flow_px"]
+    shifted, _, _ = pair_stats(sc["x"], sc["x"] + 5.0, sc["shape"], video_rng(0, "a"), V1_CFG)
+    assert np.isclose(shifted["median_flow_px"], 5.0 * np.sqrt(2)) and pair > 0
 
 
 def test_pair_stats_too_few_matches_is_invalid():

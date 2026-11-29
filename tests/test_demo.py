@@ -33,20 +33,19 @@ def test_measure_and_render_on_synthetic_clip():
     cfg = _cfg()
     grays = render_video(seed=1, n_frames=14)["frames"]
     res = measure.measure_chunk(("synth", 0, len(grays), 0, grays, cfg))
-    full = dict(frames=res, i1=measure.i1_series(grays, cfg["i1"]),
-                i2=measure.i2_series([m["i2"] for m in res], cfg["i2"]))
+    full = dict(frames=res, i1=measure.i1_series(grays, cfg["i1"]))
     m = res[10]
-    assert m["v1"]["row"]["inlier_ratio_F"] > 0.8                      # rigid synthetic scene
+    assert m["v1"]["mask"].mean() > 0.8                                # rigid synthetic scene
     h, w = grays[0].shape
     xp = m["v1"]["xp"][m["v1"]["mask"]]
     assert (xp[:, 0] >= 0).all() and (xp[:, 0] < w).all() and (xp[:, 1] >= 0).all() and (xp[:, 1] < h).all()
     assert m["tv"] is not None and np.isfinite(m["tv"]["err_med"])
     assert "v3" not in res[0] and np.isfinite(m["v3"]["stats"]["v3_hf_res_norm"])
     ser = measure.indicator_series(full)
-    assert np.isfinite(ser["v1_inlier"][1][-1]) and np.isfinite(ser["i1_hf"][1][-1])
+    assert all(np.isfinite(ser[k][1][-1]) for k in ("v1_motion", "tv_err", "v3_hf", "i1_hf"))
 
     colour = [cv2.cvtColor(g, cv2.COLOR_GRAY2BGR) for g in grays]
-    keys = ["title", "v1", "tv", "i2", "v3", "i1", "summary"]
+    keys = ["title", "v1", "tv", "v3", "i1", "summary"]
     rend = render.Renderer(("synth", "synth"), (colour, colour), (full, full), (ser, ser), 24.0,
                            cfg["demo"], keys)
     for k in keys:

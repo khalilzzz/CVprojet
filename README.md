@@ -2,20 +2,20 @@
 
 Course project for CSC_51073_EP (Image Analysis and Computer Vision, École polytechnique).
 
-We measure whether AI-generated videos respect the physical constraints that a real camera
-always satisfies. We use the methods of the course, implemented by us in numpy:
-- epipolar geometry between frames (RANSAC, normalized 8-point algorithm, Sampson distance);
-- a three-view test from the Structure-from-Motion lecture (triangulation, camera DLT,
-  reprojection error);
-- vanishing points over time (LSD segments + RANSAC);
-- temporal coherence by optical flow;
-- the Fourier spectrum of the noise residual.
+We compare real videos with AI-generated videos of the same scene, using methods of the
+course implemented by us in numpy:
+- the three-view test of the Structure-from-Motion lecture (triangulation from two frames,
+  camera DLT in RANSAC, reprojection error in a third frame);
+- the image motion between frames (SIFT matches; F by RANSAC and the normalized 8-point
+  algorithm, drawn as epipolar lines);
+- temporal coherence by optical flow (fine texture that changes after motion compensation);
+- the share of the noise energy at high frequency (Fourier spectrum of the noise residual).
 
-The measures run on our own real/generated pairs and on the public ViF-Bench benchmark,
-and are compared with a CLIP linear probe.
+These four measures were kept after a study of our 15 real / generated pairs
+(`python -m src.eval.pair_study`, section 4).
 
 - Report: `report/main.pdf` (LaTeX source `report/main.tex`)
-- Demo video: `results/demo/vid6_vs_vid6fake.mp4`, made by `demo.py`
+- Demo video: `results/demo/<real>_vs_<fake>.mp4`, made by `demo.py`
 - Code: `src/`, parameters: `configs/`, tests: `tests/`
 
 ## 1. Install
@@ -30,7 +30,7 @@ python -m pip install -r requirements.txt
 - `torch`, `torchvision` and `open_clip_torch` are only used by the CLIP baseline
   (`--features ...,clip`); `transformers` only by V5 (`--features ...,v5`). A GPU is optional.
 
-Check the install (89 tests on synthetic data, about 2 minutes, no video needed):
+Check the install (65 tests on synthetic data, about 2 minutes, no video needed):
 
 ```bash
 python -m pytest -q
@@ -40,9 +40,10 @@ python -m pytest -q
 
 The videos are not in the git repository (too large).
 
-- **Our clips** (6 real, 10 generated, 213 MB): download them from
-  `<LINK TO ADD>` and put them in `data/raw/videos/real/` and `data/raw/videos/fake/`.
-  Their description (generator, conditioning, scene) is in `data/metadata.csv`.
+- **Our clips**: download them from `<LINK TO ADD>` and put them in `data/raw/videos/real/`
+  and `data/raw/videos/fake/`. The real / generated pairs used in the study are listed in
+  `configs/pair_study.yaml`; their description (generator, conditioning, scene) is in
+  `data/metadata.csv`.
 - **ViF-Bench** (165 real clips, 19 generators, 3160 videos, 0.6 GB, open access):
   ```bash
   python -m src.data.vifbench --download
@@ -51,34 +52,35 @@ The videos are not in the git repository (too large).
   and the clips are added to `data/metadata.csv`.
 
 `data/raw/` is never modified. Normalized copies are written to `data/processed/`:
-24 fps, short side 720 px, H.264 CRF 18, the same for real and generated clips.
+24 fps, short side 720 px (1080 px for the demo and the pair study), H.264 CRF 18, the same for
+real and generated clips.
 
 ## 3. Demo: real and generated side by side
 
 ```bash
-python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4
+python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4 --short-side 1080
 ```
 
 - What it does: every frame of both clips is measured by our code. It writes a
   1920x1080 video to `results/demo/<real>_vs_<fake>.mp4`, then plays it in a window.
 - On the frames: the two clips side by side and one method at a time:
-  - V1 epipolar lines and the points that fit F, in red;
+  - V1: matched points (red: fit F, grey: rejected) and epipolar lines of F (green);
   - the three-view test with its reprojection errors;
-  - parallel lines grouped by vanishing point;
-  - the flow residual;
-  - the noise spectrum.
+  - V3: the texture change after flow compensation;
+  - I1: the noise residual and its spectrum (outside the circle: high frequency).
 
-  Below the frames, a table of 11 values is updated at every frame.
+  Below the frames, a table of 4 values is updated at every frame: image motion, three-view
+  error, V3 texture change, I1 high-frequency share.
 - Verdict (last chapter, `src/demo/verdict.py`): the three-view error of the two clips is compared
   at equal image motion (log-linear fit on the frames, 95 % interval by block bootstrap). It says
   whether the generated clip agrees less with a real camera, the real one does, there is no
-  measurable difference, or the motions of the two clips are too different to compare. It compares
-  two clips of the same scene; it is not a detector. Settings in the `verdict` block of
-  `configs/demo.yaml`.
+  measurable difference, or the motions of the two clips are too different to compare. V3 and I1
+  are shown as agreeing or not. It compares two clips of the same scene; it is not a detector.
+  Settings in the `verdict` block of `configs/demo.yaml`.
 - The medians and the verdict are also written to `results/demo/<real>_vs_<fake>.csv`.
-- Time: about 3 min for two 6 s clips on 6 CPU processes the first time. The measures are
-  then cached in `results/demo/cache/`, and the video is written in about 1 min.
-- Keys in the window: `space` pause, `left`/`right` (or `a`/`d`) one frame, `1`-`7` chapter,
+- Time: about 6 min for two 6 s clips at 1080p on 6 CPU processes the first time. The measures
+  are then cached in `results/demo/cache/`, and the video is written in about 1 min.
+- Keys in the window: `space` pause, `left`/`right` (or `a`/`d`) one frame, `1`-`6` chapter,
   `f` full screen, `q` or `Esc` quit.
 - Options:
   - `--no-window`: only write the MP4;
@@ -93,10 +95,21 @@ python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4
     the pipeline are never touched.
 - Chapter list and durations: `configs/demo.yaml`.
 
-Any pair of videos works, for example
-`python demo.py data/raw/videos/real/vid5.mp4 data/raw/videos/fake/vid5fakeomni.mp4`.
+## 4. Study of our pairs: which measure differs, and in which direction?
 
-## 4. Whole pipeline on our clips
+```bash
+python -m src.eval.pair_study                  # pairs of configs/pair_study.yaml, 1080p
+```
+
+- Every pair goes through the per-frame measures of the demo (same cache).
+- For each measure: median over the frames, generated / real ratio with a 95 % interval
+  (moving-block bootstrap of the frames), and the same ratio at equal image motion.
+- Then, per measure: in how many pairs the generated clip is higher, lower, or not different,
+  and a sign test.
+- Output in `results/pair_study/`: `per_pair.csv`, `summary.csv`, `heatmap.png`.
+- To add a pair: one line in `configs/pair_study.yaml`.
+
+## 5. Whole pipeline (per-video features, classifiers)
 
 ```bash
 python -m src.run                              # every clip of data/metadata.csv (dataset "own")
@@ -112,11 +125,10 @@ Each video is then normalized and analysed (cache in `results/cache/`). The run 
 figures, tables and a self-contained `report.html` to `results/runs/<date-time>/`, copied to
 `results/latest/`.
 
-Feature families (`--features`, default `v1,i1,v3,i2`):
-- `v1`: V1 epipolar and three-view geometry;
-- `i1`: I1 noise spectrum;
-- `v3`: V3 temporal coherence;
-- `i2`: I2 vanishing points over time;
+Feature families (`--features`, default `v1,i1,v3`):
+- `v1`: image motion and three-view test;
+- `i1`: high-frequency share of the noise;
+- `v3`: texture change after flow compensation;
 - `v5`: V5 rigid flow with learned depth (outside the course, see below);
 - `clip`: the CLIP baseline.
 
@@ -152,30 +164,26 @@ The report is written to `results/inspect/<names>/report.html`. It gives every i
 what it means, and where the value falls among the real clips of the reference.
 The reference must come from a run with the same config.
 
-## 5. ViF-Bench benchmark (results of the report)
+### ViF-Bench
 
 ```bash
 python -m src.data.vifbench --download
 python -m src.run --config configs/vifbench.yaml --dataset vifbench --features v1,i1,v3,clip --workers 16
 ```
 
-- About 26 min with 16 workers.
 - For a quick test, add `--max-scenes 20`. A run restricted by `--max-scenes`, `--videos` or
   `--generators` is written to `results/latest_<dataset>_subset/`, so it never overwrites the
   full run.
 - To rebuild the report from the cache only, add `--report-only`.
-- Output in `results/latest_vifbench/`:
-  - `report.html`;
-  - `classification/classify_summary.csv`: AUC per feature family, CLIP baseline;
-  - `classification/classify_per_generator.csv`;
-  - `classification/classify_unseen_generator.csv`: generator left out of training.
+- Output in `results/latest_vifbench/`: `report.html` and `classification/` (AUC per feature
+  family and per generator, generator left out of training).
 
 Further analyses on that run:
 
 ```bash
 python -m src.eval.by_conditioning results/latest_vifbench      # image- vs text-to-video generators
 python -m src.eval.motion_vs_coherence results/latest_vifbench  # V1: camera motion or 3D coherence?
-python -m src.eval.robustness --config configs/vifbench.yaml --dataset vifbench --max-scenes 40 --features v1,i1,v3,i2,clip --workers 16
+python -m src.eval.robustness --config configs/vifbench.yaml --dataset vifbench --max-scenes 40 --features v1,i1,v3,clip --workers 16
 ```
 
 The last command is experiment 3 (CRF 28 and 35, half resolution). Its output is in
@@ -184,7 +192,7 @@ The last command is experiment 3 (CRF 28 and 35, half resolution). Its output is
 ## 6. Other tools
 
 ```bash
-python -m src.geometry.demo                    # synthetic check of F and vanishing points -> results/figures/geometry_synthetic.png
+python -m src.geometry.demo                    # synthetic check of F -> results/figures/geometry_synthetic.png
 python extract.py data/raw/videos/real/vid5.mp4   # first frame of a real clip, for image-to-video generation
 ```
 
@@ -198,34 +206,32 @@ cd report && latexmk -pdf main.tex
 
 | Path | Content | Course |
 |---|---|---|
-| `src/geometry/homogeneous.py` | homogeneous coordinates, `[t]x`, line through 2 points, intersection | EP4 slides 73-75 |
+| `src/geometry/homogeneous.py` | homogeneous coordinates, `[t]x` | EP4 slide 73 |
 | `src/geometry/normalization.py` | course and Hartley normalization | EP4 slides 102-104 |
 | `src/geometry/ransac.py` | generic RANSAC, adaptive number of rounds, refit on inliers | EP3 slides 100-112 |
 | `src/geometry/fundamental.py` | 8-point and normalized 8-point, rank 2, RANSAC estimate of F | EP4 slides 98-104 |
-| `src/geometry/homography.py` | normalized DLT, RANSAC estimate of H | EP3 slides 93-94 |
-| `src/geometry/errors.py` | algebraic error, Sampson distance, epipolar and transfer errors | EP4; H&Z eq. 11.9 |
+| `src/geometry/errors.py` | algebraic error, Sampson distance (RANSAC residual), epipolar distance | EP4; H&Z eq. 11.9 |
 | `src/geometry/multiview.py` | cameras from F, triangulation, camera DLT, three-view error | Session 7 |
-| `src/geometry/vanishing.py` | vanishing points by sequential RANSAC | EP4 slide 75 + RANSAC |
 | `src/geometry/synthetic.py`, `synth_video.py` | synthetic scenes and clips with known geometry | tests |
-| `src/features/video_epipolar.py` | V1: pairs of frames (F, Sampson, H, parallax) and three-view test | Sessions 3, 4, 7 |
-| `src/features/image_perspective.py` | I2: vanishing points per frame and over time | Sessions 1-4 |
-| `src/features/video_temporal.py` | V3: flow warping residual, forward-backward check | Sessions 3, 6 |
-| `src/features/image_frequency.py` | I1: noise residual spectrum, radial profile, periodic peaks | Sessions 1-2 |
+| `src/features/video_epipolar.py` | V1: matches, F, image motion, three-view test | Sessions 3, 4, 7 |
+| `src/features/video_temporal.py` | V3: flow warping residual of the fine texture, forward-backward check | Sessions 3, 6 |
+| `src/features/image_frequency.py` | I1: noise residual spectrum, high-frequency share | Sessions 1-2 |
 | `src/features/video_rigidflow.py` | V5: rigid flow model with learned depth, robust fit, residual maps | outside the course (Szeliski ch. 9, 11, 12) |
 | `src/models/classify.py` | classifiers per family, CV grouped by scene, unseen generator | Session 5 |
 | `src/models/baseline_clip.py` | CLIP ViT-B/32 linear probe baseline | Session 5 |
-| `src/eval/` | report, comparisons at equal motion, inspection, robustness | |
+| `src/eval/pair_study.py` | study of our real / generated pairs | |
+| `src/eval/` | report, three-view comparison, inspection, robustness | |
 | `src/data/` | ingest into `metadata.csv`, normalization, frame reading, ViF-Bench | |
-| `src/demo/`, `demo.py` | side-by-side demo (measures per frame, drawing) | Sessions 1-7 |
+| `src/demo/`, `demo.py` | side-by-side demo (measures per frame, drawing, verdict) | Sessions 1-7 |
 | `src/run.py` | the whole pipeline in one command | |
 
-OpenCV is used for SIFT, LSD, Farnebäck flow and filtering, and in the tests to check our
-implementations (`cv2.findFundamentalMat`, `cv2.findHomography`).
+OpenCV is used for SIFT, Farnebäck flow and filtering, and in the tests to check our
+implementations (`cv2.findFundamentalMat`).
 
 ## 8. Layout
 
 ```
-configs/    parameters (YAML): pipeline.yaml (our clips), vifbench.yaml, demo.yaml, geometry.yaml
+configs/    parameters (YAML): pipeline.yaml (our clips), vifbench.yaml, demo.yaml, pair_study.yaml, geometry.yaml
 data/       raw/ (never modified), processed/, metadata.csv
 report/     LaTeX report and its figures
 src/        data, geometry, features, models, eval, demo

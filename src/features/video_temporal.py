@@ -1,19 +1,16 @@
 # Cours : Session 6 (Dense Matching) et Session 3 (Warping) : V3, cohérence temporelle par flot optique
 """V3: temporal coherence. In a camera video, frame t+1 warped back with the optical flow
 matches frame t up to noise, except at occlusions. Generated videos often "boil": fine
-texture changes from frame to frame even where nothing moves.
+texture changes from frame to frame even where the motion is compensated.
 
 For frame pairs (t, t+1):
 1. dense flow forward and backward (Farnebäck, OpenCV),
 2. forward-backward check: a pixel is kept if f(x) + b(x + f(x)) is small
    (|.| < 0.5 + 0.05 |f|), which removes occlusions and flow failures,
-3. warp frame t+1 onto frame t and measure the residual on the kept pixels:
-   on the image, on its high-pass part (fine texture), and on pixels that barely move.
+3. warp the high-pass part (fine texture) of frame t+1 onto frame t and take the median
+   residual on the kept pixels, divided by the noise level of the frame: ``v3_hf_res_norm``.
 
-Features (medians over pairs): ``v3_res_med``, ``v3_res_q90``, ``v3_hf_res_med``,
-``v3_hf_res_norm`` (high-pass residual / noise level of the frame), ``v3_static_res_mean``
-(pixels moving less than 0.5 px), ``v3_fb_bad_frac`` (share of pixels failing the check),
-``v3_flow_med`` (median motion, px, as a covariate).
+The feature of a video is the median over pairs.
 """
 from __future__ import annotations
 
@@ -24,7 +21,7 @@ import numpy as np
 
 from src.data.frames import read_frames
 
-CODE_VERSION = "v3-2026-11-13b"
+CODE_VERSION = "v3-2026-11-30a"
 FB = dict(pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0)
 
 
@@ -49,18 +46,10 @@ def pair_stats(a: np.ndarray, b: np.ndarray) -> dict:
     ok = inside & (np.hypot(*(fwd + b_at).transpose(2, 0, 1)) < 0.5 + 0.05 * mag)
     if ok.sum() < 100:
         return {}
-    warped = cv2.remap(b.astype(np.float32), mx, my, cv2.INTER_LINEAR)
-    res = np.abs(a.astype(np.float32) - warped)[ok]
     ha = _highpass(a)
     hres = np.abs(ha - cv2.remap(_highpass(b), mx, my, cv2.INTER_LINEAR))[ok]
     noise = 1.4826 * np.median(np.abs(ha)) + 1e-6       # robust noise level of the frame
-    static = ok & (mag < 0.5)
-    return dict(v3_res_med=float(np.median(res)), v3_res_q90=float(np.quantile(res, 0.9)),
-                v3_hf_res_med=float(np.median(hres)), v3_hf_res_norm=float(np.median(hres) / noise),
-                v3_static_res_mean=(float(np.mean(np.abs(a.astype(np.float32) - warped)[static]))
-                                   if static.sum() >= 100 else np.nan),
-                v3_fb_bad_frac=float(1.0 - ok[inside].mean()) if inside.any() else np.nan,
-                v3_flow_med=float(np.median(mag)))
+    return dict(v3_hf_res_norm=float(np.median(hres) / noise))
 
 
 def residual_map(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -78,8 +67,7 @@ def residual_map(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, 
     return hres, ok, mag
 
 
-FEATURES = ["v3_res_med", "v3_res_q90", "v3_hf_res_med", "v3_hf_res_norm", "v3_static_res_mean",
-            "v3_fb_bad_frac", "v3_flow_med"]
+FEATURES = ["v3_hf_res_norm"]
 
 
 def frames_features(frames: list[np.ndarray], stride: int, max_pairs: int) -> dict:

@@ -14,7 +14,7 @@ demo:
 
 verdict:                 # comparative verdict of the last chapter (src/demo/verdict.py)
   main: tv_err           # judge: three-view reprojection error, generated / real at equal motion
-  support: [v1_sampson, v3_hf]   # shown as agreeing or not; they do not change the verdict
+  support: [v3_hf, i1_hf]        # shown as agreeing or not; they do not change the verdict
   motion: v1_motion      # image motion between t - v1_gap and t
   min_motion_px: 0.3     # frames that barely move are left out of the fit
   min_overlap: 0.3       # no verdict if less than 30 % of the frames share a common motion range
@@ -24,9 +24,8 @@ verdict:                 # comparative verdict of the last chapter (src/demo/ver
 
 chapters:                # seconds of the output video; about 20 s in all
   - {key: title, seconds: 1.5}
-  - {key: v1, seconds: 3.5}
-  - {key: tv, seconds: 3.0}
-  - {key: i2, seconds: 3.5}
-  - {key: v3, seconds: 3.0}
-  - {key: i1, seconds: 3.0}
-  - {key: summary, seconds: 2.5}
+  - {key: v1, seconds: 4.0}
+  - {key: tv, seconds: 4.0}
+  - {key: v3, seconds: 3.5}
+  - {key: i1, seconds: 3.5}
+  - {key: summary, seconds: 3.5}

@@ -1,20 +1,19 @@
-# Cours : Session 3 (SIFT, ratio test, RANSAC), Session 4 (Stereo) et Session 7 (SfM) : V1, géométrie épipolaire entre frames
-"""V1: does the video respect the epipolar constraint x'^T F x = 0 between frames?
+# Cours : Session 3 (SIFT, ratio test, RANSAC), Session 4 (Stereo) et Session 7 (SfM) : V1, mouvement image et test à trois vues
+"""V1: image motion between frames and the three-view test of the SfM lecture.
 
 For each pair (t, t + delta):
 1. SIFT keypoints spread over a grid, matched with the Lowe ratio test (EP3 slide 51)
    and a mutual nearest-neighbour check,
-2. F by RANSAC + normalized 8-point algorithm (our implementation, src/geometry),
-3. Sampson distances of all matches,
-4. H by RANSAC on the same matches, to measure how planar / rotational the pair is:
-   - ``h_cover``: share of the F inliers that H also explains (1 = degenerate pair,
-     F is not informative),
-   - ``parallax_px``: median transfer error of the F inliers under H, i.e. the image
-     motion that a homography cannot explain. Real and generated clips are compared
-     at equal parallax, because every measure degrades with the amount of 3D motion.
+2. F by RANSAC + normalized 8-point algorithm (our implementation, src/geometry): its inliers
+   and epipolar lines are drawn on the figures (they meet at the epipole by construction),
+3. ``median_flow_px``: median displacement of the matches, the image motion. It is not a cue
+   by itself but every other measure depends on it, so real and generated clips are compared
+   at equal motion.
 
-For each triplet (t, t + k, t + 2k): the three-view test of the SfM lecture (Session 7),
-which also sees points that slide along their epipolar line.
+For each triplet (t, t + k, t + 2k): the three-view test (Session 7). The points that fit F
+between the first two frames are triangulated, the third camera is estimated by DLT in
+RANSAC, and ``reproj3_med_px`` is the median reprojection error in the third frame. A rigid
+scene seen by a camera reprojects within the localisation noise of the points.
 
 Used by ``python -m src.run``. One video alone:
     python -m src.features.video_epipolar data/processed/videos/vid4real.mp4
@@ -30,22 +29,16 @@ import numpy as np
 import pandas as pd
 
 from src.data.frames import read_frames
-from src.geometry.errors import sampson_distance, symmetric_transfer_error
 from src.geometry.fundamental import estimate_F_ransac
-from src.geometry.homography import estimate_H_ransac
 from src.geometry.multiview import three_view_error
 from src.utils.config import load_config
 
-CODE_VERSION = "v1-2026-11-12a"     # change it to invalidate the cache of this feature
-TRIPLET_METRICS = ["reproj3_med_px", "reproj3_inlier_ratio", "reproj12_med_px", "n_tracks"]
-PAIR_COLUMNS = ["video", "delta", "t", "t0_s", "t1_s", "n_matches", "valid", "n_inliers_F",
-                "inlier_ratio_F", "inlier_ratio_H", "h_cover", "parallax_px", "parallax_q90_px",
-                "sampson_med_all", "sampson_q90_all", "sampson_med_in", "sampson_rmse_in",
-                "median_flow_px"]
+CODE_VERSION = "v1-2026-11-30a"     # change it to invalidate the cache of this feature
+TRIPLET_METRICS = ["reproj3_med_px", "n_tracks"]
+PAIR_COLUMNS = ["video", "delta", "t", "t0_s", "t1_s", "n_matches", "valid", "median_flow_px"]
 TRIPLET_COLUMNS = ["video", "delta", "t", "t0_s", "t1_s", "valid", "n_tracks", "reproj3_med_px",
                    "reproj3_q90_px", "reproj3_inlier_ratio", "reproj12_med_px", "median_flow_px"]
-PAIR_METRICS = ["n_matches", "inlier_ratio_F", "sampson_med_all", "sampson_q90_all",
-                "sampson_med_in", "h_cover", "parallax_px", "parallax_q90_px", "median_flow_px"]
+PAIR_METRICS = ["median_flow_px"]
 
 
 def video_rng(seed: int, video_id: str) -> np.random.Generator:
@@ -123,42 +116,20 @@ def match_descriptors(des1: np.ndarray, des2: np.ndarray, ratio: float,
 
 # ---------------------------------------------------------------- one pair of frames
 def pair_stats(x: np.ndarray, xp: np.ndarray, shape, rng, cfg: dict):
-    """Epipolar statistics of one frame pair. Returns (row, F or None, F inlier mask)."""
+    """One frame pair: F by RANSAC (for the figures) and the image motion.
+    Returns (row, F or None, F inlier mask)."""
     n = len(x)
     row = dict(n_matches=n, valid=False)
     if n < cfg["min_matches"]:
         return row, None, np.zeros(n, dtype=bool)
-    fc, hc = cfg["fundamental"], cfg["homography"]
+    fc = cfg["fundamental"]
     F, mask, _ = estimate_F_ransac(x, xp, rng, img_shapes=(shape, shape),
                                    normalization=fc["normalization"],
                                    threshold_px=fc["threshold_px"], p=fc["p"],
                                    max_iters=fc["max_iters"])
     if F is None or mask.sum() < 8:
         return row, None, np.zeros(n, dtype=bool)
-    H, mask_h, _ = estimate_H_ransac(x, xp, rng, threshold_px=hc["threshold_px"], p=hc["p"],
-                                     max_iters=hc["max_iters"])
-    if H is None:
-        h_cover, parallax, parallax90, ratio_h = 0.0, np.nan, np.nan, 0.0
-    else:
-        h_cover = float((mask & mask_h).sum() / mask.sum())
-        eh = symmetric_transfer_error(H, x[mask], xp[mask])
-        parallax, parallax90 = float(np.median(eh)), float(np.quantile(eh, 0.9))
-        ratio_h = float(mask_h.mean())
-    d = sampson_distance(F, x, xp)
-    row.update(
-        valid=True,
-        n_inliers_F=int(mask.sum()),
-        inlier_ratio_F=float(mask.mean()),
-        inlier_ratio_H=ratio_h,
-        h_cover=h_cover,
-        parallax_px=parallax,
-        parallax_q90_px=parallax90,
-        sampson_med_all=float(np.median(d)),
-        sampson_q90_all=float(np.quantile(d, 0.9)),
-        sampson_med_in=float(np.median(d[mask])),
-        sampson_rmse_in=float(np.sqrt(np.mean(d[mask] ** 2))),
-        median_flow_px=float(np.median(np.linalg.norm(xp - x, axis=1))),
-    )
+    row.update(valid=True, median_flow_px=float(np.median(np.linalg.norm(xp - x, axis=1))))
     return row, F, mask
 
 

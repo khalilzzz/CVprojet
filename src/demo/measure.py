@@ -1,17 +1,19 @@
-# Cours : Sessions 1-7 : mesures image par image pour la démo (V1 épipolaire, test à trois vues, I2 points de fuite, V3 flot, I1 spectre)
-"""Per-frame measurements of one clip, for the side-by-side demo (demo.py).
+# Cours : Sessions 1-7 : mesures image par image pour la démo (V1 mouvement et droites épipolaires, test à trois vues, V3 flot, I1 spectre)
+"""Per-frame measurements of one clip, for the side-by-side demo (demo.py) and the pair study
+(src/eval/pair_study.py).
 
 Every value comes from the functions of the pipeline, applied to each frame t:
 
 - V1 (Sessions 3-4): SIFT matches between frames t - gap and t, F by our RANSAC + normalized
-  8-point algorithm, Sampson distance (``video_epipolar.pair_stats``);
+  8-point algorithm (drawn: inliers and epipolar lines), image motion
+  (``video_epipolar.pair_stats``);
 - three views (Session 7): points followed over t - 2k, t - k, t, triangulated from the first
   two views, third camera by DLT in RANSAC, reprojection error (same steps and same random
   draws as ``video_epipolar.triplet_stats``, but the points are kept for the drawing);
-- I2 (Sessions 1-3): LSD segments and vanishing points by RANSAC on frame t
-  (``image_perspective.frame_vps``); the temporal values use the frames seen so far;
-- V3 (Session 6): Farnebäck flow between t - 1 and t, warping residual (``video_temporal``);
-- I1 (Sessions 1-2): noise residual and its power spectrum, averaged over the frames seen so far.
+- V3 (Session 6): Farnebäck flow between t - 1 and t, change of the fine texture after motion
+  compensation (``video_temporal``);
+- I1 (Sessions 1-2): share of the noise energy at high frequency in frame t
+  (``image_frequency.frame_hf_ratio``).
 
 The heavy part (SIFT, RANSAC, flow) runs in parallel over chunks of frames and is cached in
 results/demo/cache/.
@@ -29,7 +31,6 @@ import cv2
 import numpy as np
 
 from src.features import image_frequency as i1
-from src.features import image_perspective as i2
 from src.features import video_epipolar as v1
 from src.features import video_temporal as v3
 from src.geometry.fundamental import estimate_F_ransac
@@ -37,7 +38,7 @@ from src.geometry.multiview import (cameras_from_F, estimate_camera_ransac, proj
                                     reprojection_error, triangulate)
 from src.utils.config import REPO_ROOT
 
-CODE_VERSION = "demo-2026-11-15a"
+CODE_VERSION = "demo-2026-11-30a"
 CACHE = REPO_ROOT / "results" / "demo" / "cache"
 NAN = float("nan")
 
@@ -115,7 +116,7 @@ def _frame_rng(seed: int, video_id: str, t: int) -> np.random.Generator:
 def measure_chunk(args) -> list[dict]:
     """Measurements of frames start..end-1. grays holds frames offset..end-1."""
     video_id, start, end, offset, grays, cfg = args
-    c1, c2, d = cfg["v1"], cfg["i2"], cfg["demo"]
+    c1, d = cfg["v1"], cfg["demo"]
     gap, k = int(d["v1_gap"]), int(d["three_view_gap"])
     mc = c1["matching"]
     feats = v1.sift_features(grays, mc["n_features"], mc.get("grid", (8, 8)))
@@ -133,8 +134,7 @@ def measure_chunk(args) -> list[dict]:
             m["v1"] = dict(x=x.astype(np.float32), xp=xp.astype(np.float32), mask=mask, F=F, row=row)
         if lt >= 2 * k:                                                  # Session 7, three views
             m["tv"] = three_view_points(feats[lt - 2 * k], feats[lt - k], feats[lt], g.shape, rng, c1)
-        seg = i2.detect_segments(g, c2.get("min_len_frac", 0.04), c2.get("max_segments", 300))
-        m["i2"] = i2.frame_vps(seg, g.shape, rng, c2)                    # I2, this frame
+        m["i1"] = i1.frame_hf_ratio(g, cfg["i1"])[0]                     # I1, this frame
         if lt >= 1:                                                      # V3, frames t-1 and t
             a = grays[lt - 1]
             hres, ok, _ = v3.residual_map(a, g)
@@ -148,37 +148,19 @@ def measure_chunk(args) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------- running values over the clip
+# ---------------------------------------------------------------- spectrum shown in the demo
 def i1_series(grays: list[np.ndarray], c: dict) -> list[dict]:
-    """I1 on the frames seen so far: log spectra averaged over frames 0..t (as in the pipeline,
-    which averages spread frames). Small inset image of the spectrum excess per frame."""
-    res_sum = img_sum = None
-    noise, out = [], []
+    """For the drawing only: log power spectrum of the noise residual, averaged over the frames
+    seen so far, as a small 8-bit image (the high-frequency ring f > 0.25 is drawn on it)."""
+    acc, out = None, []
     for n, g in enumerate(grays, start=1):
-        r = i1.noise_residual(g, c.get("median_ksize", 3))
-        rl, il = i1.log_spectrum(r, c["crop"]), i1.log_spectrum(g, c["crop"])
-        res_sum = rl if res_sum is None else res_sum + rl
-        img_sum = il if img_sum is None else img_sum + il
-        noise.append(float(r.std()))
-        avg = res_sum / n
-        f = i1.spectrum_features(avg, img_sum / n, c["n_bins"], float(np.median(noise)))
-        centres, prof = i1.radial_profile(avg, c["n_bins"])
-        excess = avg - np.interp(i1.radial_frequency(avg.shape[0]), centres, prof)
-        inset = cv2.resize((np.clip(excess / 1.5, 0, 1) * 255).astype(np.uint8), (200, 200),
-                           interpolation=cv2.INTER_AREA)
-        out.append(dict(hf=f["i1_hf_ratio"], peak=f["i1_peak_max"], prof=prof, centres=centres,
-                        inset=inset))
-    return out
-
-
-def i2_series(per_frame: list[dict], c: dict) -> list[dict]:
-    """I2 temporal values on the sampled frames seen so far (one in ``stride``, as in the pipeline)."""
-    stride = max(1, int(c.get("stride", 2)))
-    out = []
-    for t in range(len(per_frame)):
-        sel = [per_frame[j] for j in range(0, t + 1, stride)]
-        f = i2.temporal_features(sel, c) if len(sel) >= 3 else {}
-        out.append(dict(rot=f.get("i2_rot_resid_deg", NAN), pair=f.get("i2_pair_angle_std_deg", NAN)))
+        logp = i1.frame_hf_ratio(g, c)[1]
+        acc = logp if acc is None else acc + logp
+        avg = acc / n
+        lo, hi = np.percentile(avg, [5, 99.5])
+        img = np.clip((avg - lo) / max(hi - lo, 1e-6), 0, 1)
+        out.append(dict(inset=cv2.resize((img * 255).astype(np.uint8), (200, 200),
+                                         interpolation=cv2.INTER_AREA)))
     return out
 
 
@@ -186,16 +168,16 @@ def i2_series(per_frame: list[dict], c: dict) -> list[dict]:
 def _key(path: Path, video_id: str, n: int, cfg: dict) -> str:
     st = Path(path).stat()
     blob = json.dumps(dict(id=video_id, size=st.st_size, mtime=int(st.st_mtime), n=n,
-                           cfg={k: cfg[k] for k in ("seed", "frames", "v1", "i2", "i1", "demo")},
-                           code=[CODE_VERSION, v1.CODE_VERSION, i2.CODE_VERSION,
-                                 v3.CODE_VERSION, i1.CODE_VERSION]), sort_keys=True, default=str)
+                           cfg={k: cfg[k] for k in ("seed", "frames", "v1", "i1", "demo")},
+                           code=[CODE_VERSION, v1.CODE_VERSION, v3.CODE_VERSION, i1.CODE_VERSION]),
+                      sort_keys=True, default=str)
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 
 def measure_clips(clips: list[tuple[str, Path, list[np.ndarray]]], cfg: dict, workers: int = 6,
                   force: bool = False, log=print) -> dict[str, dict]:
-    """clips: (video id, normalized file, grayscale frames). Returns {id: dict(frames, i1, i2)},
-    frames being the per-frame measurement dicts."""
+    """clips: (video id, normalized file, grayscale frames). Returns {id: dict(frames, i1)},
+    frames being the per-frame measurement dicts and i1 the spectra drawn by the demo."""
     d = cfg["demo"]
     need = max(int(d["v1_gap"]), 2 * int(d["three_view_gap"]), 1)
     results, tasks, keys = {}, [], {}
@@ -228,8 +210,7 @@ def measure_clips(clips: list[tuple[str, Path, list[np.ndarray]]], cfg: dict, wo
             if vid not in per:
                 continue
             frames = sorted(per[vid], key=lambda m: m["t"])
-            res = dict(frames=frames, i1=i1_series(grays, cfg["i1"]),
-                       i2=i2_series([m["i2"] for m in frames], cfg["i2"]))
+            res = dict(frames=frames, i1=i1_series(grays, cfg["i1"]))
             keys[vid].write_bytes(pickle.dumps(res, protocol=pickle.HIGHEST_PROTOCOL))
             results[vid] = res
     return results
@@ -254,42 +235,27 @@ def _get(m: dict, *path):
     return NAN if m is None else float(m)
 
 
-# key, label, chapter, decimals, kind ("frame": per-frame value, shown as a running median;
-# "cumul": the value is already computed on the frames seen so far)
+# key, label, chapter, decimals. Every value is measured on each frame and shown as the
+# running median over the frames seen so far.
 INDICATORS = [
-    ("v1_inlier", "V1  part des appariements compatibles avec F", "v1", 3, "frame"),
-    ("v1_sampson", "V1  distance de Sampson médiane (px)", "v1", 3, "frame"),
-    ("v1_motion", "V1  mouvement image entre t−10 et t (px)", "v1", 1, "frame"),
-    ("tv_err", "V1  erreur de reprojection à trois vues (px)", "tv", 3, "frame"),
-    ("i2_resid", "I2  écart des segments au point de fuite (°)", "i2", 2, "frame"),
-    ("i2_rot", "I2  directions hors rotation de la caméra (°)", "i2", 2, "cumul"),
-    ("i2_pair", "I2  variation de l'angle entre deux directions (°)", "i2", 2, "cumul"),
-    ("v3_hf", "V3  changement de texture après compensation (/ bruit)", "v3", 3, "frame"),
-    ("v3_static", "V3  changement des pixels immobiles (niveaux de gris)", "v3", 2, "frame"),
-    ("i1_hf", "I1  part du bruit en haute fréquence", "i1", 3, "cumul"),
-    ("i1_peak", "I1  pics périodiques du spectre (log10)", "i1", 2, "cumul"),
+    ("v1_motion", "V1  mouvement image entre t−10 et t (px)", "v1", 1),
+    ("tv_err", "Trois vues  erreur de reprojection (px)", "tv", 3),
+    ("v3_hf", "V3  changement de texture après compensation (/ bruit)", "v3", 3),
+    ("i1_hf", "I1  part du bruit en haute fréquence", "i1", 3),
 ]
 
 
 def indicator_series(res: dict) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """{key: (curve, shown value)} over the frames: the curve is the per-frame value (or the
-    running value for "cumul" indicators), the shown value its running median."""
+    """{key: (per-frame value, running median)} over the frames."""
     fr = res["frames"]
     raw = {
-        "v1_inlier": [_get(m.get("v1"), "row", "inlier_ratio_F") for m in fr],
-        "v1_sampson": [_get(m.get("v1"), "row", "sampson_med_all") for m in fr],
         "v1_motion": [_get(m.get("v1"), "row", "median_flow_px") for m in fr],
         "tv_err": [_get(m.get("tv"), "err_med") for m in fr],
-        "i2_resid": [_get(m.get("i2"), "resid") for m in fr],
-        "i2_rot": [s["rot"] for s in res["i2"]],
-        "i2_pair": [s["pair"] for s in res["i2"]],
         "v3_hf": [_get(m.get("v3"), "stats", "v3_hf_res_norm") for m in fr],
-        "v3_static": [_get(m.get("v3"), "stats", "v3_static_res_mean") for m in fr],
-        "i1_hf": [s["hf"] for s in res["i1"]],
-        "i1_peak": [s["peak"] for s in res["i1"]],
+        "i1_hf": [m.get("i1", NAN) for m in fr],
     }
     out = {}
-    for key, _, _, _, kind in INDICATORS:
+    for key, *_ in INDICATORS:
         curve = np.asarray(raw[key], float)
-        out[key] = (curve, curve.copy() if kind == "cumul" else _running_median(curve))
+        out[key] = (curve, _running_median(curve))
     return out
