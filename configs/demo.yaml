@@ -1,5 +1,5 @@
 # Side-by-side demo video (python demo.py REAL FAKE). The methods use the parameters of
-# the pipeline config below (same normalization, same V1 / I2 / I1 settings).
+# the pipeline config below (same normalization, same V1 and I1 settings).
 pipeline_config: configs/pipeline.yaml
 
 demo:
@@ -12,13 +12,12 @@ demo:
   speed: auto            # auto: the clip is slowed down to fill all the chapters exactly
   workers: 6             # processes for the per-frame measurements (about 150 MB each)
 
-verdict:                 # comparative verdict of the last chapter (src/demo/verdict.py)
-  main: tv_err           # judge: three-view reprojection error, generated / real at equal motion
-  support: [v3_hf, i1_hf]        # shown as agreeing or not; they do not change the verdict
-  motion: v1_motion      # image motion between t - v1_gap and t
+verdict:                 # decision of the three rules, live and final (src/demo/verdict.py)
+                         # three-view error, texture change and noise each vote, 2 votes out of 3 decide
+  motion: v1_motion      # image motion between t - v1_gap and t, it does not vote, each rule compares at equal motion
   min_motion_px: 0.3     # frames that barely move are left out of the fit
-  min_overlap: 0.3       # no verdict if less than 30 % of the frames share a common motion range
-  min_frames: 24         # no verdict with fewer measured frames per clip
+  min_overlap: 0.3       # a rule does not vote if less than 30 % of the frames share a common motion range
+  min_frames: 24         # a rule does not vote with fewer measured frames per clip
   n_boot: 1000           # moving-block bootstrap of the frames, 95 % interval
   block: 12              # frames per bootstrap block (0.5 s)
 

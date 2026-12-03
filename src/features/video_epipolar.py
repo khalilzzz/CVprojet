@@ -1,22 +1,15 @@
 # Cours : Session 3 (SIFT, ratio test, RANSAC), Session 4 (Stereo) et Session 7 (SfM) : V1, mouvement image et test à trois vues
-"""V1: image motion between frames and the three-view test of the SfM lecture.
-
-For each pair (t, t + delta):
-1. SIFT keypoints spread over a grid, matched with the Lowe ratio test (EP3 slide 51)
-   and a mutual nearest-neighbour check,
-2. F by RANSAC + normalized 8-point algorithm (our implementation, src/geometry): its inliers
-   and epipolar lines are drawn on the figures (they meet at the epipole by construction),
-3. ``median_flow_px``: median displacement of the matches, the image motion. It is not a cue
-   by itself but every other measure depends on it, so real and generated clips are compared
-   at equal motion.
-
-For each triplet (t, t + k, t + 2k): the three-view test (Session 7). The points that fit F
-between the first two frames are triangulated, the third camera is estimated by DLT in
-RANSAC, and ``reproj3_med_px`` is the median reprojection error in the third frame. A rigid
-scene seen by a camera reprojects within the localisation noise of the points.
-
-Used frame by frame by the demo and the pair study (src/demo/measure.py).
-"""
+"""we made this file for V1. it follows points between frames and uses them for two things.
+the first one is the image motion. we find the same SIFT points in frames t - 10 and t and take how
+far they moved, the median in pixels. it does not show a fake by itself, but every error grows when
+the camera moves more and generated cameras often move less, so we always need it to compare two
+clips fairly. on the same matches we estimate F with RANSAC and the normalized 8-point algorithm,
+and the demo draws its epipolar lines, which all meet at the epipole by construction.
+the second one is the three-view test of session 7. points followed over three frames are
+triangulated from the first two, the camera of the third frame is estimated by DLT, and
+reproj3_med_px is how far the 3D points land from where they are seen in the third frame. a real
+camera in a still scene gives a small error, the noise of the points, while a deforming scene does
+not. the demo and the pair study call these functions frame by frame through src/demo/measure.py"""
 from __future__ import annotations
 
 import zlib
@@ -33,87 +26,86 @@ TRIPLET_COLUMNS = ["video", "delta", "t", "valid", "n_tracks", "reproj3_med_px",
                    "reproj3_inlier_ratio", "reproj12_med_px", "median_flow_px"]
 
 
+# one random generator per video, so the random draws of one video do not depend on the others
 def video_rng(seed: int, video_id: str) -> np.random.Generator:
-    """One generator per video, so a result does not depend on the other videos of the run."""
     return np.random.default_rng([int(seed), zlib.crc32(video_id.encode("utf-8"))])
 
 
 # ---------------------------------------------------------------- features and matching
+# picks at most n keypoints spread over a grid of cells: the same quota of best points in
+# every cell first, then the best remaining ones
+# without this, all the points would sit on the most textured area and F would be poorly constrained
 def select_on_grid(pts: np.ndarray, response: np.ndarray, shape: tuple[int, int],
                    n: int, grid: tuple[int, int]) -> np.ndarray:
-    """Indices of at most n keypoints, spread over a grid: best responses of each cell
-    first (same quota per cell), then the best remaining ones."""
     if len(pts) <= n:
         return np.arange(len(pts))
     h, w = shape
     gy, gx = grid
     cell = (np.clip((pts[:, 1] * gy / h).astype(int), 0, gy - 1) * gx
-            + np.clip((pts[:, 0] * gx / w).astype(int), 0, gx - 1))
+            + np.clip((pts[:, 0] * gx / w).astype(int), 0, gx - 1))     # cell number of each point
     order = np.lexsort((-response, cell))               # by cell, best response first
     cell_sorted = cell[order]
-    start = np.r_[0, np.flatnonzero(np.diff(cell_sorted)) + 1]
-    rank = np.arange(len(order)) - np.repeat(start, np.diff(np.r_[start, len(order)]))
+    start = np.r_[0, np.flatnonzero(np.diff(cell_sorted)) + 1]          # first point of each cell
+    rank = np.arange(len(order)) - np.repeat(start, np.diff(np.r_[start, len(order)]))   # rank inside its cell
     quota = int(np.ceil(n / (gx * gy)))
     keep = order[rank < quota]
     if len(keep) > n:
         keep = keep[np.argsort(-response[keep])[:n]]
-    elif len(keep) < n:
+    elif len(keep) < n:                                 # some cells were poor: fill with the best others
         rest = np.setdiff1d(np.arange(len(pts)), keep)
         keep = np.r_[keep, rest[np.argsort(-response[rest])[: n - len(keep)]]]
     return np.sort(keep)
 
 
+# sift keypoints and descriptors of each frame, spread over the grid
+# returns, for each frame, the positions of its points and their 128-number descriptors
 def sift_features(frames: list[np.ndarray], n_features: int, grid=(8, 8)):
-    """SIFT keypoints and descriptors of each frame: list of ((N, 2) points, (N, 128) descriptors)."""
     sift = cv2.SIFT_create(nfeatures=0)
     out = []
     for f in frames:
         kp = sift.detect(f, None)
         if not kp:
-            out.append((np.zeros((0, 2)), np.zeros((0, 128), np.float32)))
+            out.append((np.zeros((0, 2)), np.zeros((0, 128), np.float32)))   # flat frame: no point
             continue
         pts = np.array([k.pt for k in kp], dtype=float)
         resp = np.array([k.response for k in kp])
         keep = select_on_grid(pts, resp, f.shape[:2], n_features, tuple(grid))
-        kp, des = sift.compute(f, [kp[i] for i in keep])
+        kp, des = sift.compute(f, [kp[i] for i in keep])                    # descriptors of the kept points only
         pts = np.array([k.pt for k in kp], dtype=float).reshape(-1, 2)
         out.append((pts, des if des is not None else np.zeros((0, 128), np.float32)))
     return out
 
 
+# matches the descriptors of two frames as on EP3 slides 48 to 51, and returns pairs of indices,
+# i in frame 1 and j in frame 2. a match is kept if j is the nearest neighbour of i and clearly
+# better than the second one, which is the lowe ratio test d1 < ratio * d2, and if i is also the
+# nearest neighbour of j, which is the mutual check
 def match_descriptors(des1: np.ndarray, des2: np.ndarray, ratio: float,
                       mutual: bool = True) -> np.ndarray:
-    """Nearest-neighbour matching in descriptor space (EP3 slides 48-51).
-
-    A match (i, j) is kept if j is the nearest neighbour of i, if d1 < ratio * d2
-    (Lowe ratio test), and, when ``mutual``, if i is also the nearest neighbour of j.
-    The nearest neighbours come from OpenCV's brute-force matcher (exact, L2).
-    Returns (M, 2) index pairs.
-    """
     if len(des1) < 2 or len(des2) < 2:
         return np.zeros((0, 2), dtype=int)
     a, b = np.ascontiguousarray(des1, np.float32), np.ascontiguousarray(des2, np.float32)
-    bf = cv2.BFMatcher(cv2.NORM_L2)
-    knn = bf.knnMatch(a, b, k=2)
+    bf = cv2.BFMatcher(cv2.NORM_L2)                     # exact nearest neighbours
+    knn = bf.knnMatch(a, b, k=2)                        # the two nearest neighbours of each point of frame 1
     fwd = np.array([(m.queryIdx, m.trainIdx, m.distance, n.distance) for m, n in knn])
-    keep = fwd[:, 2] < ratio * fwd[:, 3]
+    keep = fwd[:, 2] < ratio * fwd[:, 3]                # lowe ratio test
     i, j = fwd[:, 0].astype(int), fwd[:, 1].astype(int)
     if mutual:
         back = np.full(len(b), -1)
-        for m in bf.match(b, a):
+        for m in bf.match(b, a):                        # nearest neighbour of each point of frame 2
             back[m.queryIdx] = m.trainIdx
         keep &= back[j] == i
     return np.stack([i[keep], j[keep]], axis=1)
 
 
 # ---------------------------------------------------------------- one pair of frames
+# one pair of frames: F by ransac, which the demo draws, and the image motion, which is the median
+# displacement of the matches. it returns the numbers, F or none, and the matches that fit F
 def pair_stats(x: np.ndarray, xp: np.ndarray, shape, rng, cfg: dict):
-    """One frame pair: F by RANSAC (for the figures) and the image motion.
-    Returns (row, F or None, F inlier mask)."""
     n = len(x)
     row = dict(n_matches=n, valid=False)
     if n < cfg["min_matches"]:
-        return row, None, np.zeros(n, dtype=bool)
+        return row, None, np.zeros(n, dtype=bool)       # too few matches to say anything
     fc = cfg["fundamental"]
     F, mask, _ = estimate_F_ransac(x, xp, rng, img_shapes=(shape, shape),
                                    normalization=fc["normalization"],
@@ -126,13 +118,12 @@ def pair_stats(x: np.ndarray, xp: np.ndarray, shape, rng, cfg: dict):
 
 
 # ---------------------------------------------------------------- three frames
+# three-view test on frames i, i + k and i + 2k, the maths are in src/geometry/multiview.py
+# points are followed over the three frames through their keypoint in the middle frame, F of the
+# first two frames comes from our ransac, the points that fit it are triangulated, the third
+# camera is estimated and the reprojection error is measured
+# returns a dict of numbers, or none when there are too few points
 def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
-    """Three-view test on frames (i, i + k, i + 2k), see src/geometry/multiview.py.
-
-    Points are followed over the three frames through their keypoint in the middle frame.
-    F of the first two frames comes from our RANSAC; the points that fit it are
-    triangulated, the third camera is estimated, and the reprojection error is measured.
-    """
     m = cfg["matching"]
     (p1, d1), (p2, d2), (p3, d3) = feats[i], feats[i + k], feats[i + 2 * k]
     m12 = match_descriptors(d1, d2, m["ratio"], m.get("mutual", True))
@@ -148,7 +139,7 @@ def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
     if F is None:
         return None
     to3 = dict(zip(m23[:, 0].tolist(), m23[:, 1].tolist()))      # keypoint of frame 2 -> frame 3
-    keep = [j for j in np.flatnonzero(mask) if int(m12[j, 1]) in to3]
+    keep = [j for j in np.flatnonzero(mask) if int(m12[j, 1]) in to3]   # fit F and are also seen in frame 3
     if len(keep) < 12:
         return None
     a1, a2 = x1[keep], x2[keep]
@@ -159,20 +150,20 @@ def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
     if out is None:
         return None
     out["median_flow_px"] = float(0.5 * (np.median(np.linalg.norm(a2 - a1, axis=1))
-                                         + np.median(np.linalg.norm(a3 - a2, axis=1))))
+                                         + np.median(np.linalg.norm(a3 - a2, axis=1))))   # motion of these points
     return out
 
 
 # ---------------------------------------------------------------- one clip
+# three-view test on all the triplets t, t + k, t + 2k of a list of grayscale frames, for every
+# gap k of cfg["v1"]["three_view"]["gaps"], one triplet every `stride` frames
+# tests/test_synth_measures.py uses it on the synthetic clips: the growth of the error with k sees
+# a slowly deforming scene and not a blur
 def three_view_table(frames: list[np.ndarray], video_id: str, cfg: dict, seed: int = 0) -> pd.DataFrame:
-    """Three-view test on the triplets (t, t + k, t + 2k) of a list of grayscale frames, for
-    every gap k of ``cfg["v1"]["three_view"]["gaps"]``, one triplet every ``stride`` frames.
-    Used on the synthetic clips (tests/test_synth_measures.py): the growth of the error with k
-    sees a slowly deforming scene and not a blur."""
     v1 = cfg["v1"]
     rng = video_rng(seed, video_id)
     m, tv = v1["matching"], v1["three_view"]
-    feats = sift_features(frames, m["n_features"], m.get("grid", (8, 8)))
+    feats = sift_features(frames, m["n_features"], m.get("grid", (8, 8)))   # sift once for all the triplets
     rows = []
     for gap in tv["gaps"]:
         for t in range(0, len(frames) - 2 * gap, tv["stride"]):

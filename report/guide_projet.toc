@@ -1,35 +1,74 @@
 \babel@toc {french}{}\relax 
 \contentsline {section}{\numberline {1}La big picture}{3}{section.1}%
 \contentsline {subsection}{\numberline {1.1}Le problème}{3}{subsection.1.1}%
-\contentsline {subsection}{\numberline {1.2}Analogie : l'interrogatoire de témoins}{3}{subsection.1.2}%
-\contentsline {subsection}{\numberline {1.3}Architecture : une contrainte, une mesure, une session}{3}{subsection.1.3}%
-\contentsline {subsection}{\numberline {1.4}Le message en cinq phrases}{4}{subsection.1.4}%
-\contentsline {section}{\numberline {2}Les méthodes, de l'intuition à la rigueur}{4}{section.2}%
-\contentsline {subsection}{\numberline {2.1}Fondations : géométrie projective}{4}{subsection.2.1}%
-\contentsline {subsection}{\numberline {2.2}RANSAC : estimer malgré les faux appariements}{4}{subsection.2.2}%
-\contentsline {subsection}{\numberline {2.3}Appariement : SIFT, ratio de Lowe, vérification mutuelle}{5}{subsection.2.3}%
-\contentsline {subsection}{\numberline {2.4}La matrice fondamentale et le mouvement image (Sessions 3--4)}{5}{subsection.2.4}%
-\contentsline {paragraph}{Ce que nous gardons de $F$.}{5}{section*.2}%
-\contentsline {subsection}{\numberline {2.5}Le test à trois vues (Session 7)}{6}{subsection.2.5}%
-\contentsline {subsection}{\numberline {2.6}V3 : changement de texture après compensation (Sessions 3 et 6)}{7}{subsection.2.6}%
-\contentsline {subsection}{\numberline {2.7}I1 : part du bruit en haute fréquence (Sessions 1--2)}{7}{subsection.2.7}%
-\contentsline {subsection}{\numberline {2.8}Comparer deux clips : bootstrap, mouvement égal, test de signe}{7}{subsection.2.8}%
-\contentsline {section}{\numberline {3}Ce que nous avons mesuré}{8}{section.3}%
-\contentsline {subsection}{\numberline {3.1}Données}{8}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}Le tri : de onze mesures à quatre}{8}{subsection.3.2}%
-\contentsline {subsection}{\numberline {3.3}Les quatre mesures sur les 15 paires}{8}{subsection.3.3}%
-\contentsline {subsection}{\numberline {3.4}La démo}{9}{subsection.3.4}%
-\contentsline {section}{\numberline {4}Méthodologie et boîte à outils}{9}{section.4}%
-\contentsline {subsection}{\numberline {4.1}Guide réflexe}{9}{subsection.4.1}%
-\contentsline {subsection}{\numberline {4.2}Recette : analyser une paire}{9}{subsection.4.2}%
-\contentsline {subsection}{\numberline {4.3}Recette : vérifier qu'un instrument mesure ce qu'on croit}{10}{subsection.4.3}%
-\contentsline {section}{\numberline {5}Exercices corrigés}{10}{section.5}%
-\contentsline {paragraph}{Correction.}{10}{section*.4}%
-\contentsline {paragraph}{Correction.}{10}{section*.6}%
-\contentsline {paragraph}{Correction.}{11}{section*.8}%
-\contentsline {paragraph}{Correction.}{11}{section*.10}%
-\contentsline {paragraph}{Correction.}{11}{section*.12}%
-\contentsline {section}{\numberline {6}Fiche de révision}{11}{section.6}%
-\contentsline {subsection}{\numberline {6.1}Cheat sheet}{11}{subsection.6.1}%
-\contentsline {subsection}{\numberline {6.2}Chiffres clés}{11}{subsection.6.2}%
-\contentsline {subsection}{\numberline {6.3}Dix questions de contrôle}{12}{subsection.6.3}%
+\contentsline {subsection}{\numberline {1.2}Les trois prédictions}{3}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}Analogie : l'interrogatoire de témoins}{4}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}Architecture : une contrainte, une mesure, une session}{4}{subsection.1.4}%
+\contentsline {subsection}{\numberline {1.5}Le message en cinq phrases}{4}{subsection.1.5}%
+\contentsline {section}{\numberline {2}Cours : les méthodes du projet, pas à pas}{4}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Le chemin d'une image dans notre code}{5}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Une caméra est une matrice}{5}{subsection.2.2}%
+\contentsline {paragraph}{L'idée.}{5}{section*.2}%
+\contentsline {paragraph}{Les équations.}{5}{section*.3}%
+\contentsline {subsection}{\numberline {2.3}Retrouver le même point dans deux images : SIFT et appariement}{6}{subsection.2.3}%
+\contentsline {paragraph}{Détecter.}{6}{section*.4}%
+\contentsline {paragraph}{Décrire.}{6}{section*.5}%
+\contentsline {paragraph}{Apparier.}{6}{section*.6}%
+\contentsline {paragraph}{Ce que nous ajoutons.}{6}{section*.7}%
+\contentsline {paragraph}{Première mesure : le mouvement image.}{7}{section*.8}%
+\contentsline {subsection}{\numberline {2.4}RANSAC : estimer malgré les faux appariements}{7}{subsection.2.4}%
+\contentsline {paragraph}{Le problème.}{7}{section*.9}%
+\contentsline {paragraph}{L'algorithme}{7}{section*.10}%
+\contentsline {subsection}{\numberline {2.5}Deux vues : la matrice fondamentale}{8}{subsection.2.5}%
+\contentsline {paragraph}{L'idée.}{8}{section*.11}%
+\contentsline {paragraph}{Les équations}{8}{section*.12}%
+\contentsline {paragraph}{Algorithme des 8 points}{8}{section*.13}%
+\contentsline {paragraph}{Normalisation}{9}{section*.14}%
+\contentsline {paragraph}{Distance de Sampson}{9}{section*.15}%
+\contentsline {paragraph}{Ce que nous gardons de $F$.}{9}{section*.16}%
+\contentsline {subsection}{\numberline {2.6}Trois vues : triangulation, calibration, erreur de reprojection}{9}{subsection.2.6}%
+\contentsline {paragraph}{L'idée, avec un exemple concret.}{9}{section*.17}%
+\contentsline {paragraph}{Étape 1 : suivre les points sur trois images}{10}{section*.18}%
+\contentsline {paragraph}{Étape 2 : deux caméras à partir de $F_{12}$.}{10}{section*.19}%
+\contentsline {paragraph}{Étape 3 : trianguler}{10}{section*.20}%
+\contentsline {paragraph}{Étape 4 : calibrer la caméra de la vue 3 par DLT}{11}{section*.21}%
+\contentsline {paragraph}{Étape 5 : mesurer.}{11}{section*.22}%
+\contentsline {paragraph}{Pourquoi c'est un vrai test.}{11}{section*.23}%
+\contentsline {paragraph}{Pourquoi pas le tenseur trifocal ou le transfert épipolaire ?}{12}{section*.24}%
+\contentsline {subsection}{\numberline {2.7}Texture : flot optique, recalage et haute fréquence (V3)}{12}{subsection.2.7}%
+\contentsline {paragraph}{L'idée.}{12}{section*.25}%
+\contentsline {paragraph}{Étape 1 : le flot optique de Farnebäck}{12}{section*.26}%
+\contentsline {paragraph}{Étape 2 : test aller-retour.}{13}{section*.27}%
+\contentsline {paragraph}{Étape 3 : ne garder que la texture fine.}{13}{section*.28}%
+\contentsline {paragraph}{Étape 4 : recaler et comparer}{13}{section*.29}%
+\contentsline {paragraph}{Étape 5 : normaliser.}{13}{section*.30}%
+\contentsline {subsection}{\numberline {2.8}Bruit : filtre médian et transformée de Fourier (I1)}{14}{subsection.2.8}%
+\contentsline {paragraph}{L'idée.}{14}{section*.31}%
+\contentsline {paragraph}{Étape 1 : isoler le bruit.}{14}{section*.32}%
+\contentsline {paragraph}{Étape 2 : passer en fréquences.}{15}{section*.33}%
+\contentsline {paragraph}{Pourquoi le générateur a un $h$ plus bas.}{15}{section*.34}%
+\contentsline {subsection}{\numberline {2.9}Comparer deux clips : mouvement égal, bootstrap, votes}{16}{subsection.2.9}%
+\contentsline {paragraph}{Pourquoi \@FB@og à mouvement égal \@FB@fg \relax {}.}{16}{section*.35}%
+\contentsline {paragraph}{Le modèle.}{16}{section*.36}%
+\contentsline {paragraph}{L'intervalle à 95\,\%}{16}{section*.37}%
+\contentsline {paragraph}{Les votes de la démo.}{16}{section*.38}%
+\contentsline {paragraph}{Sur les 15 paires.}{16}{section*.39}%
+\contentsline {subsection}{\numberline {2.10}Récapitulatif : où relire}{16}{subsection.2.10}%
+\contentsline {section}{\numberline {3}Vérifions-le sur 15 paires}{17}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Données}{17}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Les résultats, prédiction par prédiction}{17}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}La démo}{19}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Méthodologie et boîte à outils}{19}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Guide réflexe}{19}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Recette : analyser une paire}{19}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Recette : vérifier qu'un instrument mesure ce qu'on croit}{20}{subsection.4.3}%
+\contentsline {section}{\numberline {5}Exercices corrigés}{20}{section.5}%
+\contentsline {paragraph}{Correction.}{20}{section*.41}%
+\contentsline {paragraph}{Correction.}{20}{section*.43}%
+\contentsline {paragraph}{Correction.}{20}{section*.45}%
+\contentsline {paragraph}{Correction.}{21}{section*.47}%
+\contentsline {paragraph}{Correction.}{21}{section*.49}%
+\contentsline {section}{\numberline {6}Fiche de révision}{21}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Cheat sheet}{21}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Chiffres clés}{21}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Dix questions de contrôle}{21}{subsection.6.3}%

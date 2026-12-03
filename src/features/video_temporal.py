@@ -1,54 +1,55 @@
 # Cours : Session 6 (Dense Matching) et Session 3 (Warping) : V3, cohérence temporelle par flot optique
-"""V3: temporal coherence. In a camera video, frame t+1 warped back with the optical flow
-matches frame t up to noise, except at occlusions. Generated videos often "boil": fine
-texture changes from frame to frame even where the motion is compensated.
-
-For frame pairs (t, t+1):
-1. dense flow forward and backward (Farnebäck, OpenCV),
-2. forward-backward check: a pixel is kept if f(x) + b(x + f(x)) is small
-   (|.| < 0.5 + 0.05 |f|), which removes occlusions and flow failures,
-3. warp the high-pass part (fine texture) of frame t+1 onto frame t and take the median
-   residual on the kept pixels, divided by the noise level of the frame: ``v3_hf_res_norm``.
-"""
+"""we made this file for the measure V3. it checks whether the fine texture of a clip stays stable
+from one frame to the next. in a camera video, if we move frame t+1 back onto frame t with the
+optical flow, which tells how each pixel moved, the two frames match up to the sensor noise, except
+where something was hidden. generated videos often boil: small details change from frame to frame
+even where the motion is compensated. for each pair of consecutive frames we compute the dense
+farneback flow of opencv forward and backward. a pixel is kept only if going forward then backward
+brings it back to where it started, which removes hidden areas and flow mistakes. then we warp the
+fine texture of frame t+1 onto frame t and take the median difference on the kept pixels, divided
+by the noise level of the frame. this is v3_hf_res_norm, and a higher value means more texture
+that changes for no reason"""
 from __future__ import annotations
 
 import cv2
 import numpy as np
 
-CODE_VERSION = "v3-2026-11-30a"
-FB = dict(pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0)
+CODE_VERSION = "v3-2026-11-30a"     # part of the cache key of the demo measures
+FB = dict(pyr_scale=0.5, levels=3, winsize=15, iterations=3, poly_n=5, poly_sigma=1.2, flags=0)   # farneback settings
 
 
+# dense optical flow from a to b: for each pixel of a, where it went in b
 def _flow(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return cv2.calcOpticalFlowFarneback(a, b, None, **FB)
 
 
+# fine texture of an image: the image minus a blurred copy of itself
 def _highpass(img: np.ndarray, sigma: float = 1.5) -> np.ndarray:
     f = img.astype(np.float32)
     return f - cv2.GaussianBlur(f, (0, 0), sigma)
 
 
+# v3 measure of two grayscale frames a and b, empty when too few pixels pass the check
 def pair_stats(a: np.ndarray, b: np.ndarray) -> dict:
-    """Warping residual statistics of the grayscale pair (a, b)."""
     h, w = a.shape
     fwd, bwd = _flow(a, b), _flow(b, a)
     gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-    mx, my = gx + fwd[..., 0], gy + fwd[..., 1]
+    mx, my = gx + fwd[..., 0], gy + fwd[..., 1]                    # where each pixel of a lands in b
     inside = (mx >= 0) & (mx <= w - 1) & (my >= 0) & (my <= h - 1)
-    b_at = cv2.remap(bwd, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    b_at = cv2.remap(bwd, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)   # backward flow at that place
     mag = np.hypot(fwd[..., 0], fwd[..., 1])
-    ok = inside & (np.hypot(*(fwd + b_at).transpose(2, 0, 1)) < 0.5 + 0.05 * mag)
+    ok = inside & (np.hypot(*(fwd + b_at).transpose(2, 0, 1)) < 0.5 + 0.05 * mag)    # forward-backward check
     if ok.sum() < 100:
         return {}
     ha = _highpass(a)
-    hres = np.abs(ha - cv2.remap(_highpass(b), mx, my, cv2.INTER_LINEAR))[ok]
+    hres = np.abs(ha - cv2.remap(_highpass(b), mx, my, cv2.INTER_LINEAR))[ok]       # texture change after warping
     noise = 1.4826 * np.median(np.abs(ha)) + 1e-6       # robust noise level of the frame
     return dict(v3_hf_res_norm=float(np.median(hres) / noise))
 
 
+# same steps as pair_stats, but returns the whole maps for the drawing of the demo:
+# the texture change per pixel, the mask of pixels that pass the check, and the flow length
 def residual_map(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For figures: |high-pass(a) - high-pass(b warped onto a)|, the kept-pixel mask of the
-    forward-backward check, and the flow magnitude (same steps as pair_stats)."""
     h, w = a.shape
     fwd, bwd = _flow(a, b), _flow(b, a)
     gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
@@ -64,12 +65,14 @@ def residual_map(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray, 
 FEATURES = ["v3_hf_res_norm"]
 
 
+# v3 of a list of frames: the median over pairs of consecutive frames taken every `stride` frames,
+# with at most max_pairs pairs spread over the clip. the tests use it
 def frames_features(frames: list[np.ndarray], stride: int, max_pairs: int) -> dict:
     starts = list(range(0, len(frames) - 1, stride))
     if len(starts) > max_pairs:
         starts = [starts[i] for i in np.linspace(0, len(starts) - 1, max_pairs).round().astype(int)]
     rows = [pair_stats(frames[t], frames[t + 1]) for t in starts]
-    rows = [r for r in rows if r]
+    rows = [r for r in rows if r]                                  # drop the pairs that failed the check
     out = {k: (float(np.nanmedian([r[k] for r in rows])) if rows and
                np.isfinite([r[k] for r in rows]).any() else np.nan) for k in FEATURES}
     out["v3_n_pairs"] = len(rows)

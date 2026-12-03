@@ -1,25 +1,22 @@
 # Cours : Sessions 1-7 : démo côte à côte (vidéo réelle / vidéo générée), méthodes du cours appliquées image par image
-"""Side-by-side demo: the real clip on the left, the generated clip on the right, the method
-of each chapter drawn on every frame (matched points in red and epipolar lines, three-view
-reprojection errors, flow residual, noise spectrum) and the four values in a table below.
-
+"""we made this file to show everything the project does on one pair of videos, a real clip and a
+generated clip of the same scene. it is the command to run to test the project:
     python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4
-    python demo.py REAL FAKE --no-window          # only write the MP4
-    python demo.py REAL FAKE --speed 0.5          # fixed slow motion (the clip loops if needed)
-    python demo.py REAL FAKE --short-side 1080    # keep 1080p (only if both clips are 1080p)
-    python demo.py REAL FAKE --no-video           # only the verdict and the CSV (fast once cached)
-
-Steps: the two clips are normalized like in the pipeline (24 fps, short side 720, cached in
-data/processed/videos/), every frame is measured by our code (SIFT + RANSAC + 8 points,
-three-view DLT, Farnebäck flow, FFT; about 1 s per frame and per clip on several processes,
-cached in results/demo/cache/), then the demo is written to
-results/demo/<real>_vs_<fake>.mp4 and played in a window. The last chapter shows a comparative
-verdict (src/demo/verdict.py: three-view error of the two clips at equal motion). The values
-and the verdict are also written to results/demo/<real>_vs_<fake>.csv.
-
-Keys in the window: space pause, left / right arrow (or a / d) one frame, 1-6 chapter,
-f full screen, q or Esc quit. The video restarts at the end.
-"""
+    python demo.py REAL FAKE --no-window          # only writes the mp4
+    python demo.py REAL FAKE --no-video           # only the verdict and the csv, fast once the clips are measured
+    python demo.py REAL FAKE --speed 0.5          # fixed slow motion, the clip loops if it is too short
+first both clips are normalized the same way by src/data/normalize.py, so they have the same fps,
+the same size and the same encoding. then every frame of both clips is measured by
+src/demo/measure.py, which takes about 1 s per frame and per clip and keeps the result in
+results/demo/cache/. src/demo/verdict.py then applies our three rules at equal motion: the
+generated clip has the larger three-view error, the larger texture change and the smaller share of
+high frequency noise, and the clip named by at least two rules is called generated. src/demo/render.py
+draws a 20 s video where the two clips play side by side, one method is drawn per chapter, the values
+are in a table, the decision of the rules is updated at every frame and the verdict comes at the end.
+the video goes to results/demo/<real>_vs_<fake>.mp4, the values and the verdict go to a csv next to
+it, and the video plays in a window.
+in the window, space pauses, the left and right arrows or a and d move one frame, the keys 1 to 6
+jump to a chapter, f switches to full screen, and q or esc quits. the video restarts at the end"""
 from __future__ import annotations
 
 import argparse
@@ -32,19 +29,20 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
+if str(ROOT) not in sys.path:                          # so that "src" can be imported from anywhere
     sys.path.insert(0, str(ROOT))
 
-from src.data.normalize import PROCESSED, normalize_video  # noqa: E402
+from src.data.normalize import normalize_video  # noqa: E402
 from src.demo import measure, render, verdict  # noqa: E402
 from src.utils.config import load_config  # noqa: E402
 
-OUT = ROOT / "results" / "demo"
+OUT = ROOT / "results" / "demo"                       # where the videos and csv files go
 
 
+# plans the output video: for each output frame, which source frame to show and in which chapter
+# speed "auto" stretches the clip so that it lasts exactly as long as all the chapters together
 def timeline(n: int, fps_src: float, chapters: list[dict], fps_out: float, speed) -> list[tuple[int, str]]:
-    """(source frame, chapter) of each output frame. speed "auto": the clip fills all chapters."""
-    bounds = np.cumsum([0.0] + [float(c["seconds"]) for c in chapters])
+    bounds = np.cumsum([0.0] + [float(c["seconds"]) for c in chapters])   # start time of each chapter
     n_out = int(round(bounds[-1] * fps_out))
     out = []
     for k in range(n_out):
@@ -55,6 +53,7 @@ def timeline(n: int, fps_src: float, chapters: list[dict], fps_out: float, speed
     return out
 
 
+# writes the frames to an h.264 mp4 with the ffmpeg of imageio-ffmpeg, printing the progress
 def write_mp4(path: Path, frames_iter, fps: float, n: int) -> None:
     import imageio_ffmpeg
     w = imageio_ffmpeg.write_frames(str(path), (render.W, render.H), fps=fps, codec="libx264",
@@ -63,15 +62,15 @@ def write_mp4(path: Path, frames_iter, fps: float, n: int) -> None:
     w.send(None)
     t0 = time.time()
     for k, img in enumerate(frames_iter):
-        w.send(np.ascontiguousarray(img[..., ::-1]))
+        w.send(np.ascontiguousarray(img[..., ::-1]))      # opencv works in bgr and ffmpeg expects rgb
         if (k + 1) % 48 == 0 or k + 1 == n:
             print(f"\r[render] {k + 1}/{n} frames ({time.time() - t0:.0f} s)", end="", flush=True)
     w.close()
     print()
 
 
+# plays the mp4 in a window at its frame rate, with the keys listed at the top of this file
 def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
-    """Play the MP4 in a window at its frame rate (keys: see the module docstring)."""
     name = "Réel vs IA - démo (espace: pause, flèches: image, 1-6: chapitre, f: plein écran, q: quitter)"
     cap = cv2.VideoCapture(str(path))
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -91,7 +90,7 @@ def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
                 continue
             idx += 1
         cv2.imshow(name, frame)
-        wait = max(1, int(1000 / fps - (time.time() - t0) * 1000))
+        wait = max(1, int(1000 / fps - (time.time() - t0) * 1000))   # keep the real frame rate
         key = cv2.waitKeyEx(wait)
         if key in (ord("q"), 27) or cv2.getWindowProperty(name, cv2.WND_PROP_VISIBLE) < 1:
             break
@@ -101,9 +100,9 @@ def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
             idx, seek, paused, frame = max(0, idx - 2), True, True, None
         elif key in (2555904, ord("d")):                 # right arrow
             seek, paused, frame = True, True, None
-        elif ord("1") <= key <= ord("9") and key - ord("1") < len(chapter_starts):
+        elif ord("1") <= key <= ord("9") and key - ord("1") < len(chapter_starts):   # jump to a chapter
             idx, seek, frame = chapter_starts[key - ord("1")], True, None
-        elif key == ord("f"):
+        elif key == ord("f"):                            # full screen on / off
             full = not full
             cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN,
                                   cv2.WINDOW_FULLSCREEN if full else cv2.WINDOW_NORMAL)
@@ -112,8 +111,9 @@ def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
     cv2.destroyAllWindows()
 
 
-def write_csv(path: Path, ids: list[str], series: list[dict], n: int, verd: dict) -> None:
-    """Medians over the clip (one row per indicator) and the verdict rows, in one CSV."""
+# writes to one csv the medians over the clip, the vote of each rule, the decision and the
+# 95 % interval of each ratio
+def write_csv(path: Path, ids: list[str], series: list[dict], n: int, ints: list[dict], vcfg: dict) -> None:
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["section", "indicator", "real", "generated", "gap_pct", "ci_low", "ci_high",
@@ -123,12 +123,18 @@ def write_csv(path: Path, ids: list[str], series: list[dict], n: int, verd: dict
             ok = np.isfinite(vr) and np.isfinite(vf) and abs(vr) > 1e-9
             w.writerow(["median", key, vr, vf, (vf - vr) / abs(vr) * 100 if ok else np.nan,
                         "", "", "", "", ids[0], ids[1]])
-        for r in verdict.rows(verd):
-            w.writerow([f"verdict_{r['role']}", r["indicator"], "", r["ratio_at_equal_motion"], "",
+        dec = verdict.decide(series[0], series[1], vcfg)
+        for key, v in dec["votes"].items():
+            w.writerow(["rule", key, "", v["ratio"], "", "", "", "", v["status"] if v["vote"] is None
+                        else ids[v["vote"]], ids[0], ids[1]])
+        w.writerow(["decision", "", "", "", "", "", "", "",
+                    "" if dec["decision"] is None else ids[dec["decision"]], ids[0], ids[1]])
+        for r in verdict.rows(ints):                    # 95 % intervals, shown only, they do not vote
+            w.writerow(["interval", r["indicator"], "", r["ratio_at_equal_motion"], "",
                         r["ci_low"], r["ci_high"], r["motion_overlap"], r["call"], ids[0], ids[1]])
-        w.writerow(["verdict", verd["code"], "", "", "", "", "", "", verd["text"], ids[0], ids[1]])
 
 
+# reads the options, normalizes and measures the two clips, writes the csv and the video, plays it
 def main() -> None:
     ap = argparse.ArgumentParser(description="Side-by-side demo of the course methods on a real and a generated clip.")
     ap.add_argument("real", help="real video")
@@ -141,19 +147,15 @@ def main() -> None:
     ap.add_argument("--no-window", action="store_true", help="only write the MP4")
     ap.add_argument("--no-video", action="store_true",
                     help="no MP4 and no window: print the verdict and write the CSV only")
-    ap.add_argument("--short-side", type=int,
-                    help="short side of the normalized clips (default: the pipeline config, 720). "
-                         "Downscale only. Another value writes to data/processed/videos_<N>/ and "
-                         "never touches the pipeline's clips")
     args = ap.parse_args()
-    for stream in (sys.stdout, sys.stderr):              # Windows consoles are not UTF-8 by default
+    for stream in (sys.stdout, sys.stderr):              # windows consoles are not utf-8 by default
         try:
             stream.reconfigure(errors="replace")
         except AttributeError:
             pass
 
-    dcfg = load_config(args.config)
-    cfg = load_config(dcfg["pipeline_config"])
+    dcfg = load_config(args.config)                      # demo settings, the chapters and the verdict
+    cfg = load_config(dcfg["pipeline_config"])           # measure settings, the normalization, v1 and i1
     cfg["demo"] = dcfg["demo"]
     chapters = dcfg["chapters"]
     speed = args.speed or cfg["demo"].get("speed", "auto")
@@ -161,19 +163,19 @@ def main() -> None:
 
     paths = [Path(args.real), Path(args.fake)]
     ids = [p.stem for p in paths]
-    if ids[0] == ids[1]:
+    if ids[0] == ids[1]:                                 # two files with the same name
         ids = [ids[0] + "_real", ids[1] + "_fake"]
     t0 = time.time()
-    out_dir, tag = PROCESSED, ""
-    if args.short_side and args.short_side != int(cfg["normalize"]["short_side"]):
-        cfg["normalize"] = {**cfg["normalize"], "short_side": args.short_side}
-        out_dir, tag = PROCESSED.parent / f"videos_{args.short_side}", f"_{args.short_side}p"
-    norm = [normalize_video(p, cfg["normalize"], out_dir=out_dir, name=i) for p, i in zip(paths, ids)]
+    norm = [normalize_video(p, cfg["normalize"], name=i) for p, i in zip(paths, ids)]
     colour, fps = zip(*[measure.read_clip(p, cfg["frames"]) for p in norm])
-    n = min(len(c) for c in colour)
+    if min(colour[0][0].shape[:2]) != min(colour[1][0].shape[:2]):   # a clip smaller than 1080p is never enlarged
+        print(f"[demo] warning: the two clips do not have the same size after normalization "
+              f"({colour[0][0].shape[1]}x{colour[0][0].shape[0]} and {colour[1][0].shape[1]}x"
+              f"{colour[1][0].shape[0]}), the pixel values are not comparable", flush=True)
+    n = min(len(c) for c in colour)                      # both clips cut to the same length
     colour = [list(c[:n]) for c in colour]
     print(f"[demo] {ids[0]} vs {ids[1]}: {n} frames each ({n / fps[0]:.1f} s at {fps[0]:.0f} fps), "
-          f"{colour[0][0].shape[1]}x{colour[0][0].shape[0]} after the crop", flush=True)
+          f"{colour[0][0].shape[1]}x{colour[0][0].shape[0]} after normalization", flush=True)
     grays = [[cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in c] for c in colour]
     meas = measure.measure_clips([(i, p, g) for i, p, g in zip(ids, norm, grays)], cfg,
                                  workers=workers, force=args.force,
@@ -181,31 +183,35 @@ def main() -> None:
     meas = [meas[i] for i in ids]
     series = [measure.indicator_series(m) for m in meas]
     print(f"[demo] measurements ready ({time.time() - t0:.0f} s)", flush=True)
-    verd = verdict.compare(series[0], series[1], dict(dcfg.get("verdict") or {}, seed=cfg.get("seed", 0)))
-    out = Path(args.out) if args.out else OUT / f"{ids[0]}_vs_{ids[1]}{tag}.mp4"
+    vcfg = dict(dcfg.get("verdict") or {}, seed=cfg.get("seed", 0))
+    ints = verdict.intervals(series[0], series[1], vcfg)  # 95 % intervals of the three ratios, shown only
+    out = Path(args.out) if args.out else OUT / f"{ids[0]}_vs_{ids[1]}.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
-    write_csv(out.with_suffix(".csv"), ids, series, n, verd)
+    write_csv(out.with_suffix(".csv"), ids, series, n, ints, vcfg)
 
     fps_out = float(cfg["demo"].get("fps_out", 24))
-    tl = timeline(n, fps[0], chapters, fps_out, speed)
+    tl = timeline(n, fps[0], chapters, fps_out, speed)   # which frame in which chapter
     if not args.no_video:
         rend = render.Renderer((paths[0].stem, paths[1].stem), tuple(colour),
                                tuple(meas), tuple(series), fps[0], cfg["demo"], [c["key"] for c in chapters],
-                               verdict=verd)
+                               intervals=ints, verdict_cfg=vcfg)
         write_mp4(out, (rend.frame(src, ch) for src, ch in tl), fps_out, len(tl))
         print(f"[demo] {len(tl) / fps_out:.1f} s of video -> {out}")
 
-    print("\nmedian over the clip            real        generated")
+    print("\nmedian over the clip            real        generated")    # summary in the terminal
     for key, label, *_ in measure.INDICATORS:
         vr, vf = series[0][key][1][n - 1], series[1][key][1][n - 1]
         print(f"  {label[:52]:52s} {vr:9.3f}   {vf:9.3f}")
-    print(f"\nVERDICT: {verd['text']}")
-    print(f"  {verdict.describe(verd['main'])}, motion overlap {verd['main']['overlap']:.0%}")
-    for r in verd["support"]:
-        print(f"  support: {verdict.describe(r)} ({r['call']})")
+    dec = verdict.decide(series[0], series[1], vcfg)
+    name = "no decision" if dec["decision"] is None else ids[dec["decision"]]
+    print(f"\nGENERATED CLIP ACCORDING TO THE THREE RULES: {name}")
+    for r in ints:                                       # one line per rule, all three vote
+        v = dec["votes"][r["key"]]
+        who = ids[v["vote"]] if v["vote"] is not None else v["status"]
+        print(f"  {verdict.describe(r)}, motion overlap {r['overlap']:.0%} -> {who}")
     print(f"[demo] values and verdict -> {out.with_suffix('.csv')}")
     if not args.no_window and not args.no_video:
-        starts, k = [], 0
+        starts, k = [], 0                                # first frame of each chapter, for the keys 1-6
         for c in chapters:
             starts.append(int(round(k * fps_out)))
             k += float(c["seconds"])

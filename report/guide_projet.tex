@@ -13,7 +13,7 @@
 \usepackage{enumitem}
 \usepackage[section]{placeins}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage[most]{tcolorbox}
 \usepackage{hyperref}
 \hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
@@ -24,6 +24,12 @@
 \newtcolorbox{piege}{breakable,colback=red!4,colframe=red!55!black,title=Pièges classiques (questions du jury),fonttitle=\bfseries}
 \newtcolorbox{resultat}{breakable,colback=orange!5,colframe=orange!60!black,title=Ce que nous avons mesuré,fonttitle=\bfseries}
 \newtcolorbox{retenir}{breakable,colback=gray!6,colframe=gray!60!black,title=À retenir,fonttitle=\bfseries}
+\newtcolorbox{relire}{breakable,colback=violet!4,colframe=violet!50!black,title=Où relire,fonttitle=\bfseries}
+
+% une diapositive du cours (report/figures/cours/), centrée, avec sa légende
+\newcommand{\diapo}[3][0.75]{\begin{center}\includegraphics[width=#1\linewidth]{cours/#2}\\[2pt]{\small\itshape #3}\end{center}}
+% deux diapositives côte à côte, chacune avec sa légende
+\newcommand{\deuxdiapos}[4]{\begin{center}\begin{minipage}[t]{0.485\linewidth}\centering\includegraphics[width=\linewidth]{cours/#1}\\[2pt]{\small\itshape #2}\end{minipage}\hfill\begin{minipage}[t]{0.485\linewidth}\centering\includegraphics[width=\linewidth]{cours/#3}\\[2pt]{\small\itshape #4}\end{minipage}\end{center}}
 
 \newcommand{\T}{^{\mathsf T}}
 \newcommand{\x}{\mathbf{x}}
@@ -40,7 +46,8 @@ CSC\_51073\_EP, Image Analysis and Computer Vision, École polytechnique}
 \maketitle
 
 \noindent Ce guide explique tout le projet de manière autonome : le problème, chaque méthode, ses
-équations, ce que nous avons mesuré, et les questions qu'un jury peut poser. Tous les chiffres
+équations, ce que nous avons mesuré, et les questions qu'un jury peut poser. La section~2 est un cours
+sur les méthodes, illustré par les diapositives du cours, avec les pages où les relire. Tous les chiffres
 viennent de l'exécution de notre code : l'étude des 15 paires (\texttt{python -m src.eval.pair\_study},
 dossier \texttt{results/pair\_study/}), la démo (\texttt{demo.py}) et les tests sur données
 synthétiques (\texttt{tests/}). Le rapport (\texttt{main.tex}) donne les mêmes résultats en anglais.
@@ -66,13 +73,41 @@ vidéo respecte \emph{automatiquement} :
         est à haute fréquence.
 \end{itemize}
 Un générateur vidéo (Veo, Kling, Seedance\ldots) n'a ni caméra ni scène 3D. Il apprend à produire
-des images \emph{qui ressemblent} à des vidéos. La question du projet :
-\begin{center}
-\emph{Sur des paires (vidéo réelle, vidéo générée de la même scène), quelles mesures du cours
-diffèrent, et dans quel sens ?}
-\end{center}
-Le but n'est \textbf{pas} de construire un détecteur. Le but est d'\textbf{appliquer les méthodes du
-cours} comme des instruments de mesure, puis de voir honnêtement ce qu'ils mesurent.
+des images \emph{qui ressemblent} à des vidéos. Il n'a donc aucune raison de respecter exactement ces
+contraintes. La démarche du projet part de là :
+\begin{enumerate}
+  \item \textbf{théoriser} : pour chaque contrainte physique, prédire dans quel sens une mesure du cours
+        doit différer entre la vidéo réelle et la vidéo IA ;
+  \item \textbf{construire l'instrument} avec les méthodes du cours, et vérifier sur des données
+        synthétiques qu'il réagit bien à ce qu'il doit mesurer ;
+  \item \textbf{vérifier} la prédiction sur 15 paires (vidéo réelle, vidéo IA de la même scène).
+\end{enumerate}
+Le but n'est \textbf{pas} de construire un détecteur, ni de fouiller des statistiques à la recherche
+d'un écart. Le but est de confronter des prédictions physiques à la mesure.
+
+\subsection{Les trois prédictions}
+
+\begin{intuition}
+\begin{itemize}
+  \item \textbf{P1, scène rigide.} Dans une vraie vidéo, le coin d'une fenêtre a une position 3D
+        fixe. Avec ses positions dans deux images ($t-24$ et $t-12$), on calcule cette position 3D
+        (triangulation). On calcule ensuite la caméra de l'image $t$ et on projette les points 3D :
+        pour une scène rigide, chaque point retombe à moins d'un demi-pixel de l'endroit où on
+        l'observe. Un générateur n'a pas de scène 3D : s'il redessine la scène un peu différemment
+        d'une image à l'autre, aucune caméra ne fait retomber tous les points à leur place.
+        \textbf{Prédiction : l'erreur à trois vues est plus grande pour l'IA} (section~\ref{sec:tv}).
+  \item \textbf{P2, texture stable.} Une fois le mouvement compensé par le flot optique, la texture
+        fine d'une vraie scène (feuilles, gravier, tuiles) ne change pas, sauf le bruit du capteur. Les
+        vidéos générées \og bouillonnent \fg{} : les détails sont redessinés à chaque image.
+        \textbf{Prédiction : le changement de texture est plus grand pour l'IA.}
+  \item \textbf{P3, bruit blanc.} Un capteur ajoute du bruit à chaque pixel indépendamment de ses
+        voisins : beaucoup d'énergie à très haute fréquence. Un générateur décode ses images depuis une
+        grille latente plus petite, avec des couches de suréchantillonnage qui lissent le grain.
+        \textbf{Prédiction : la part de haute fréquence du bruit est plus faible pour l'IA.}
+\end{itemize}
+Et une règle avant toute comparaison : toutes les erreurs géométriques grandissent avec le mouvement
+de la caméra, et le générateur choisit lui-même sa vitesse. On compare donc \textbf{à mouvement égal}.
+\end{intuition}
 
 \subsection{Analogie : l'interrogatoire de témoins}
 
@@ -90,8 +125,8 @@ Trois pièges de l'enquêteur sont aussi les nôtres :
   \item un témoin qui \textbf{dit peu de choses} se contredit peu : une vidéo qui bouge peu a de petites
         erreurs (\textbf{piège du mouvement}) ;
   \item un enquêteur qui choisit ses questions \emph{après} avoir entendu les réponses trouve toujours
-        un coupable (\textbf{piège de la sélection} : nos mesures sont choisies sur les paires qu'elles
-        décrivent).
+        un coupable (\textbf{piège de la sélection} : c'est pourquoi les prédictions viennent de la
+        physique, et pourquoi il faudra de nouvelles paires pour une confirmation indépendante).
 \end{itemize}
 
 \subsection{Architecture : une contrainte, une mesure, une session}
@@ -100,13 +135,13 @@ Trois pièges de l'enquêteur sont aussi les nôtres :
 \centering\small
 \resizebox{\linewidth}{!}{\begin{tabular}{@{}lllll@{}}
 \toprule
-Contrainte physique & Mesure & Rôle & Session & Fichier \\
+Contrainte physique & Mesure & Prédiction pour l'IA & Session & Fichier \\
 \midrule
-Mouvement de la caméra & mouvement image (px) & covariable & 3 & \texttt{video\_epipolar.py} \\
+Mouvement de la caméra & mouvement image (px) & -- (comparer à mvt égal) & 3 & \texttt{video\_epipolar.py} \\
 Scène rigide, deux vues & droites épipolaires de $F$ & illustration (démo) & 3, 4 & \texttt{fundamental.py} \\
-Scène rigide, trois vues & erreur de reprojection (px) & indice géométrique & 7 & \texttt{multiview.py} \\
-Texture stable après compensation & changement de texture V3 & indice temporel & 3, 6 & \texttt{video\_temporal.py} \\
-Bruit du capteur & part de haute fréquence I1 & indice de rendu & 1, 2 & \texttt{image\_frequency.py} \\
+Scène rigide, trois vues & erreur de reprojection (px) & P1 : plus grande & 7 & \texttt{multiview.py} \\
+Texture stable après compensation & changement de texture V3 & P2 : plus grand & 3, 6 & \texttt{video\_temporal.py} \\
+Bruit du capteur & part de haute fréquence I1 & P3 : plus faible & 1, 2 & \texttt{image\_frequency.py} \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -127,104 +162,206 @@ Farnebäck, le filtre médian, et pour vérifier nos implémentations dans les t
 
 \subsection{Le message en cinq phrases}
 \begin{enumerate}
-  \item Nous avons mesuré 15 paires réel / IA de la même scène, en 1080p, image par image.
-  \item La caméra générée bouge moins : mouvement plus faible dans 10 paires sur 15.
-  \item À mouvement égal, l'erreur à trois vues de la vidéo générée est plus grande dans 8 des 11
-        paires comparables, plus petite dans une seule.
-  \item Le bruit de la vidéo générée a moins d'énergie en haute fréquence dans 13 paires sur 15.
-  \item Ce sont des mesures sur peu de paires, avec des mesures choisies sur ces paires ; la cause de
-        l'écart à trois vues (3D ou rendu) reste à établir.
+  \item De la physique d'une caméra, nous tirons trois prédictions : pour l'IA, erreur à trois vues plus
+        grande (P1), texture qui change plus (P2), bruit plus lisse (P3).
+  \item Nous les vérifions sur 15 paires réel / IA de la même scène, en 1080p, image par image, à
+        mouvement égal (la caméra IA bouge moins dans 10 paires sur 15).
+  \item P1 : erreur à trois vues plus grande dans 9 des 12 paires comparables, jamais plus petite.
+  \item P2 : texture qui change plus dans 8 des 11 paires comparables, jamais moins ; P3 : bruit moins
+        riche en haute fréquence dans 14 paires sur 15.
+  \item Aucune paire ne contredit les prédictions, mais 15 paires c'est peu, et la cause de l'écart à
+        trois vues (3D ou rendu) reste à établir.
 \end{enumerate}
 
 %=====================================================================================
-\section{Les méthodes, de l'intuition à la rigueur}
+\section{Cours : les méthodes du projet, pas à pas}
 %=====================================================================================
 
-\subsection{Fondations : géométrie projective}
+Cette partie est un cours. Elle explique \emph{comment} nous calculons chaque mesure, avec ses
+équations, en partant des diapositives du cours. Elle ne présente que ce que notre code utilise
+vraiment. Les numéros de page sont ceux des PDF du cours (\texttt{course/courseN.pdf}) : \og Cours 4,
+p.~79 \fg{} veut dire la page 79 de \texttt{course4.pdf}. Quand une méthode n'est pas dans le cours,
+nous le disons et nous donnons la référence extérieure.
 
-\begin{intuition}
-Une caméra écrase le monde 3D sur un plan. Les coordonnées homogènes ajoutent un 1 aux points pour
-que la projection devienne une multiplication de matrices. Deux vecteurs proportionnels représentent
-le même point.
-\end{intuition}
+\subsection{Le chemin d'une image dans notre code}
 
-Point image $\x=(u,v,1)\T$, point 3D $\X=(X,Y,Z,1)\T$, projection
-\[ \lambda\,\x = P\X,\qquad P = K\,[R\,|\,t],\qquad
+Chaque clip est d'abord normalisé (24 images par seconde, petit côté 1080 pixels, même encodage
+pour le réel et l'IA). Ensuite, pour \textbf{chaque image $t$} du clip, nous calculons quatre valeurs.
+Chacune utilise quelques images autour de $t$ :
+
+\begin{table}[!htbp]
+\centering\small
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}lllll@{}}
+\toprule
+Étape & Images utilisées & Ce qu'on obtient & Cours & Fichier \\
+\midrule
+Points SIFT & chaque image & points et descripteurs & 3, p.~42 & \texttt{video\_epipolar.py} \\
+Appariement & $t-10$ et $t$ & paires $(\x,\x')$, \textbf{mouvement image} & 3, p.~51--52 & \texttt{video\_epipolar.py} \\
+RANSAC + $F$ & $t-10$ et $t$ & $F$ et bons appariements & 3, p.~107--112 ; 4, p.~79--104 & \texttt{fundamental.py} \\
+Trois vues & $t-24$, $t-12$, $t$ & \textbf{erreur à trois vues} (px) & 7, p.~11--23 & \texttt{multiview.py} \\
+Flot + texture & $t-1$ et $t$ & \textbf{changement de texture} & 3, p.~82--83 ; 2, p.~25 & \texttt{video\_temporal.py} \\
+Bruit + Fourier & $t$ & \textbf{part de haute fréquence} & 2, p.~21--25, 65--81 & \texttt{image\_frequency.py} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+À 24 images par seconde, $t-10$ est 0,42\,s avant $t$, et $t-24$ est 1\,s avant. On obtient donc
+quatre courbes par clip, une valeur par image. La démo affiche la médiane des valeurs depuis le
+début du clip. L'étude des paires compare les courbes du clip réel et du clip IA (section~\ref{sec:cmp}).
+
+%-------------------------------------------------------------------------------------
+\subsection{Une caméra est une matrice}\label{sec:proj}
+
+\deuxdiapos{c1_p048.jpg}{Cours 1, p.~48 : la caméra sténopé.}{c4_p007.jpg}{Cours 4, p.~7 : la projection perspective est un produit de matrices.}
+
+\paragraph{L'idée.} Un rayon de lumière part d'un point de la scène, passe par le centre de la
+caméra et frappe le capteur. Le point image est donc l'intersection de ce rayon avec le plan du
+capteur. Tous les points 3D du même rayon donnent le même pixel : \textbf{la profondeur est perdue}.
+
+\paragraph{Les équations.} On écrit un pixel $(u,v)$ comme $\x=(u,v,1)\T$ et un point 3D
+$(X,Y,Z)$ comme $\X=(X,Y,Z,1)\T$. Ce sont les \emph{coordonnées homogènes} : deux vecteurs
+proportionnels représentent le même point, donc $(2u,2v,2)$ est aussi le pixel $(u,v)$. Avec elles,
+la projection devient un simple produit de matrices (Cours 4, p.~7 et p.~11) :
+\[ \lambda\,\x = P\,\X,\qquad P = K\,[R\,|\,\mathbf t],\qquad
 K=\begin{pmatrix} f & 0 & c_x\\ 0 & f & c_y\\ 0&0&1\end{pmatrix}. \]
-$K$ contient la focale $f$ (en pixels) et le point principal $(c_x,c_y)$ ; $R,t$ placent la caméra ;
-$\lambda$ est la profondeur, perdue par la projection. Une droite $\boldsymbol\ell=(a,b,c)$ contient
-$\x$ si $\boldsymbol\ell\T\x=0$.
-
-\subsection{RANSAC : estimer malgré les faux appariements}
-
-\begin{intuition}
-Parmi des centaines d'appariements, 10 à 50\,\% sont faux. Une moyenne serait ruinée. RANSAC tire un
-petit échantillon minimal, ajuste un modèle, compte les données d'accord (les \emph{inliers}),
-recommence, et garde le modèle le plus soutenu.
-\end{intuition}
-
-(\texttt{src/geometry/ransac.py}, cours EP3.)
-\begin{enumerate}
-  \item tirer $s$ données (taille minimale : 8 pour $F$, 6 pour une caméra) ;
-  \item ajuster le modèle, calculer le résidu $r_i$ de chaque donnée, inlier si $r_i<\tau$ ;
-  \item garder le meilleur modèle et mettre à jour le nombre de tirages nécessaires
-  \[ N=\left\lceil\frac{\log(1-p)}{\log\bigl(1-(1-e)^s\bigr)}\right\rceil \]
-        où $p$ est la probabilité voulue d'avoir au moins un échantillon sans faux (0,99) et $e$ la
-        part de faux estimée ;
-  \item réajuster sur tous les inliers.
-\end{enumerate}
-Si $e$ ou $s$ augmente, $(1-e)^s$ s'effondre et $N$ explose : on prend toujours l'échantillon
-\emph{minimal}.
+\begin{itemize}
+  \item $P$ est la \textbf{matrice de caméra}, de taille $3\times4$.
+  \item $K$ contient la focale $f$ (en pixels) et le centre de l'image $(c_x,c_y)$.
+  \item $R$ (rotation) et $\mathbf t$ (translation) disent où est la caméra et où elle regarde.
+  \item $\lambda$ est la profondeur du point. On l'élimine en divisant par la troisième coordonnée :
+        $\pi(a,b,c)=(a/c,\ b/c)$.
+\end{itemize}
 
 \begin{exemple}
-$F$ avec $e=0{,}3$, $s=8$, $p=0{,}99$ : $(0{,}7)^8=0{,}0576$, $\log(1-0{,}0576)=-0{,}0594$,
-$\log(0{,}01)=-4{,}605$, donc $N=\lceil 77{,}6\rceil = 78$ tirages. Si $e=0{,}5$ : $N=1177$.
+Caméra en $(0,0,0)$ qui regarde selon $Z$, $f=1000$\,px, image $1920\times1080$, donc
+$(c_x,c_y)=(960,540)$. Le point $(2,1,10)$ donne $P\X=(1000\cdot2+960\cdot10,\ 1000\cdot1+540\cdot10,\ 10)
+=(11600,\ 6400,\ 10)$, donc le pixel $(1160,\ 640)$. Le point $(4,2,20)$, deux fois plus loin sur
+le même rayon, donne exactement le même pixel. Une seule image ne dit pas à quelle distance est le point.
+\end{exemple}
+
+Tout le reste du projet vient de là. Avec \textbf{deux} images, on peut retrouver la profondeur
+(triangulation). Avec \textbf{trois} images, on peut vérifier que la scène est bien une scène 3D fixe.
+
+%-------------------------------------------------------------------------------------
+\subsection{Retrouver le même point dans deux images : SIFT et appariement}\label{sec:sift}
+
+\deuxdiapos{c3_p042.jpg}{Cours 3, p.~42 : le descripteur SIFT (4$\times$4 cases, 8 orientations).}{c3_p051.jpg}{Cours 3, p.~51 : le test du ratio, contre les appariements ambigus.}
+
+\paragraph{Détecter.} SIFT cherche des points faciles à retrouver : des coins et des taches de
+texture, à plusieurs échelles (Cours 3, p.~20 : exploration des échelles avec des gaussiennes).
+
+\paragraph{Décrire.} Autour de chaque point, SIFT prend une fenêtre de $16\times16$ pixels, la coupe
+en $4\times4$ cases, et calcule dans chaque case un histogramme des directions du gradient sur 8
+orientations. Cela donne $4\times4\times8=128$ nombres : le \textbf{descripteur} $\mathbf d$
+(Cours 3, p.~42). Il change peu si l'image tourne, change d'échelle ou de luminosité.
+
+\paragraph{Apparier.} Pour un point de l'image 1, on cherche dans l'image 2 les deux descripteurs
+les plus proches, aux distances $d_1\le d_2$ (distance euclidienne entre vecteurs de 128 nombres).
+On garde l'appariement seulement si
+\[ d_1 < 0{,}75\,d_2 \qquad\text{(test du ratio de Lowe, Cours 3, p.~51)}. \]
+Sur une palissade (la diapositive p.~51), tous les poteaux se ressemblent : $d_1\approx d_2$, le point
+est ambigu, on le jette. Nous ajoutons une \textbf{vérification mutuelle} : le point $j$ de l'image 2
+doit aussi avoir le point $i$ comme plus proche voisin dans l'image 1.
+
+\begin{exemple}
+$d_1=0{,}20$ et $d_2=0{,}50$ : $0{,}20<0{,}375$, gardé. $d_1=0{,}30$ et $d_2=0{,}35$ :
+$0{,}30>0{,}26$, rejeté.
+\end{exemple}
+
+\paragraph{Ce que nous ajoutons.} Nous gardons au plus 4000 points par image, répartis sur une
+grille de $8\times8$ cases avec le même quota par case. Sans cela, tous les points iraient sur la
+zone la plus texturée (un feuillage), et le reste de l'image ne serait pas contraint.
+
+\paragraph{Première mesure : le mouvement image.} Entre les images $t-10$ et $t$, c'est la médiane
+de $\|\x'-\x\|$ sur tous les appariements, en pixels. Sur \texttt{vid6} : 24,1\,px pour le réel,
+21,1\,px pour l'IA (médiane sur le clip). Ce n'est pas un indice de vidéo générée : c'est la
+quantité à laquelle on compare les autres (section~\ref{sec:cmp}).
+
+\begin{relire}
+Cours 3, p.~31--52 (descripteurs, SIFT, distance entre descripteurs, test du ratio). Code :
+\texttt{sift\_features} et \texttt{match\_descriptors} dans \texttt{src/features/video\_epipolar.py}.
+\end{relire}
+
+%-------------------------------------------------------------------------------------
+\subsection{RANSAC : estimer malgré les faux appariements}\label{sec:ransac}
+
+\deuxdiapos{c3_p109.jpg}{Cours 3, p.~109 : combien de tirages ?}{c3_p112.jpg}{Cours 3, p.~112 : moindres carrés finaux sur les inliers.}
+
+\paragraph{Le problème.} Même après le test du ratio, une partie des appariements est fausse. Une
+estimation par moindres carrés sur tous les points serait ruinée par eux.
+
+\paragraph{L'algorithme} (Cours 3, p.~100--112 ; \texttt{src/geometry/ransac.py}).
+\begin{enumerate}
+  \item Tirer au hasard le plus petit nombre de données qui fixe le modèle : $s=8$ appariements pour
+        $F$, $s=6$ points pour une caméra.
+  \item Calculer le modèle sur ces $s$ données.
+  \item Calculer l'erreur $r_i$ de \emph{chaque} donnée avec ce modèle. La donnée est un
+        \emph{inlier} si $r_i<\tau$ (le seuil).
+  \item Garder le modèle qui a le plus d'inliers. Recommencer.
+  \item À la fin, recalculer le modèle par moindres carrés sur tous ses inliers (p.~112).
+\end{enumerate}
+Nombre de tirages (p.~109) : pour avoir, avec une probabilité $p$, au moins un tirage sans aucune
+fausse donnée, quand une part $e$ des données est fausse,
+\[ N=\frac{\log(1-p)}{\log\bigl(1-(1-e)^s\bigr)} . \]
+Explication : $(1-e)^s$ est la chance qu'un tirage ne contienne que des bonnes données. $N$ tirages
+ratent tous avec la probabilité $\bigl(1-(1-e)^s\bigr)^N$, et on veut que ce soit $1-p$. Notre code
+recalcule $N$ à chaque fois qu'il trouve un meilleur modèle, avec la part $e$ vue par ce modèle.
+
+\begin{exemple}
+$F$ : $s=8$, $e=0{,}3$, $p=0{,}99$. $(0{,}7)^8=0{,}058$, donc $N=\log(0{,}01)/\log(0{,}942)=78$
+tirages. C'est la case $s=8$, 30\,\% du tableau de la p.~109.
 \end{exemple}
 
 \begin{piege}
 RANSAC est \textbf{aléatoire}. Quand nous avons retiré l'homographie du code, les tirages ont changé
 et les rapports IA/réel de l'erreur à trois vues ont bougé jusqu'à 0,06 (par exemple \texttt{vid10} :
 1,21 puis 1,22, passé de significatif à non significatif). Un écart d'environ 5\,\% sur cette mesure
-ne se lit pas.
+ne se lit pas. Nos graines sont fixées : une image donnée a toujours les mêmes tirages.
 \end{piege}
 
-\subsection{Appariement : SIFT, ratio de Lowe, vérification mutuelle}
+%-------------------------------------------------------------------------------------
+\subsection{Deux vues : la matrice fondamentale}\label{sec:F}
 
-SIFT décrit chaque point par un histogramme d'orientations de gradients (128 nombres), stable aux
-changements d'échelle et de rotation. Pour un descripteur de l'image 1, $d_1$ et $d_2$ sont les
-distances à ses deux plus proches voisins dans l'image 2 : on garde si $d_1<0{,}75\,d_2$ (ratio de
-Lowe) \emph{et} si l'appariement est réciproque. Jusqu'à 4000 points sont répartis sur une grille
-$8\times8$ (même quota par case), pour couvrir toute l'image.
+\deuxdiapos{c4_p079.jpg}{Cours 4, p.~79 : géométrie épipolaire.}{c4_p083.jpg}{Cours 4, p.~83 : propriétés de $F$.}
 
-\subsection{La matrice fondamentale et le mouvement image (Sessions 3--4)}
+\paragraph{L'idée.} Un point $\mathbf p$ de l'image 1 vient d'un point 3D quelque part sur le rayon
+qui part du centre de la caméra 1. Vu depuis la caméra 2, ce rayon est une droite : la \textbf{droite
+épipolaire}. Le point correspondant $\mathbf q$ dans l'image 2 est forcément sur cette droite. Cela
+vaut pour toute scène immobile, quelle que soit sa forme.
 
-\begin{intuition}
-Si la caméra bouge dans une scène immobile, un point de l'image 1 ne peut apparaître, dans l'image 2,
-que sur une droite : la droite épipolaire. Une seule matrice $3\times3$, $F$, code ces droites.
-\end{intuition}
+\paragraph{Les équations} (Cours 4, p.~79--83).
+\[ \mathbf q\T F\,\mathbf p = 0,\qquad \text{droite épipolaire de }\mathbf p : \boldsymbol\ell'=F\mathbf p . \]
+Une droite $\boldsymbol\ell=(a,b,c)$ contient le point $\x$ si $\boldsymbol\ell\T\x=au+bv+c=0$.
+$F$ est une matrice $3\times3$, définie à un facteur près, de \textbf{rang 2} : toutes les droites
+épipolaires passent par un même point, l'épipôle ($F\mathbf e_1=0$, $F\T\mathbf e_2=0$). Il lui
+reste 7 degrés de liberté.
 
-\[ \x^{\prime\mathsf T} F\,\x = 0,\qquad \boldsymbol\ell' = F\x . \]
-$F$ a 9 coefficients, définie à l'échelle près, de rang 2 : 7 degrés de liberté.
+\deuxdiapos{c4_p099.jpg}{Cours 4, p.~99 : un appariement donne une ligne de $A$.}{c4_p104.jpg}{Cours 4, p.~104 : l'algorithme des 8 points normalisé.}
 
-\emph{Algorithme des 8 points.} Chaque appariement donne une ligne
-$\bigl[u u',\ v u',\ u',\ u v',\ v v',\ v',\ u,\ v,\ 1\bigr]\cdot \mathbf f = 0$. On empile $A\mathbf
-f=0$, $\mathbf f$ est le vecteur singulier de plus petite valeur singulière, puis on force le rang 2.
-\emph{Normalisation} : on ramène les points autour de $[-1,1]$ ($\hat\x=T\x$), on estime $\hat F$, puis
-$F=T^{\prime\mathsf T}\hat F\,T$ (EP4 slide 104), sinon la SVD est mal conditionnée.
+\paragraph{Algorithme des 8 points} (p.~98--101). Avec $\mathbf p=(u,v,1)$ et $\mathbf q=(u',v',1)$,
+la contrainte $\mathbf q\T F\mathbf p=0$ est linéaire dans les 9 coefficients de $F$ :
+\[ \bigl[\,u u',\ v u',\ u',\ u v',\ v v',\ v',\ u,\ v,\ 1\,\bigr]\cdot \mathbf f = 0 . \]
+On empile une ligne par appariement : $A\mathbf f=0$. On cherche $\mathbf f$ de norme 1 qui minimise
+$\|A\mathbf f\|$ : c'est le vecteur singulier de $A$ de plus petite valeur singulière (la dernière
+colonne de $V$ dans $A=UDV\T$). Puis on force le rang 2 : $F=U\,\mathrm{diag}(d_1,d_2,0)\,V\T$
+(p.~100--101).
 
-\emph{Distance de Sampson} (H\&Z éq.~11.9), le résidu de notre RANSAC (seuil 1,5 px) :
-\[ d_S=\frac{|\x^{\prime\mathsf T} F\x|}{\sqrt{(F\x)_1^2+(F\x)_2^2+(F\T\x')_1^2+(F\T\x')_2^2}} . \]
-Le numérateur est l'erreur algébrique ; le dénominateur, la norme de son gradient. Le quotient
-approxime en pixels la plus petite correction des deux points qui rendrait l'appariement cohérent.
+\paragraph{Normalisation} (p.~103--104). Dans une image de $1920\times1080$, $uu'$ vaut environ
+$4\cdot10^6$ alors que la dernière colonne vaut 1. Le système est alors très mal conditionné. On ramène
+d'abord l'image dans le carré $[-1,1]^2$,
+\[ T=\begin{pmatrix} 2/w & 0 & -1\\ 0 & 2/h & -1\\ 0&0&1\end{pmatrix},\qquad \hat{\mathbf p}=T\mathbf p,\quad \hat{\mathbf q}=T'\mathbf q, \]
+on calcule $\hat F$ sur les points normalisés, puis on revient aux pixels : $F=T^{\prime\mathsf T}\hat F\,T$.
 
-\paragraph{Ce que nous gardons de $F$.}
-\begin{itemize}
-  \item Le \textbf{mouvement image} : déplacement médian $\|\x'-\x\|$ des appariements entre $t-10$ et
-        $t$, en pixels. Ce n'est pas un indice : c'est la covariable de toutes les autres mesures.
-  \item Les \textbf{droites épipolaires vertes} de la démo. Elles se coupent toutes à l'épipôle
-        \emph{par construction} ($F$ de rang 2, $F\mathbf e=0$) : c'est une illustration de $F$, pas
-        un test de la vidéo.
-\end{itemize}
+\paragraph{Distance de Sampson} (pas dans le cours : Hartley et Zisserman, éq.~11.9). C'est l'erreur
+$r_i$ de notre RANSAC pour $F$, avec un seuil de 1,5\,px :
+\[ d_S=\frac{|\mathbf q\T F\mathbf p|}{\sqrt{(F\mathbf p)_1^2+(F\mathbf p)_2^2+(F\T\mathbf q)_1^2+(F\T\mathbf q)_2^2}} . \]
+Le numérateur est l'erreur algébrique, qui n'a pas d'unité. Le dénominateur la transforme en pixels :
+$d_S$ approche le plus petit déplacement des deux points qui rendrait l'appariement compatible avec $F$.
+
+\paragraph{Ce que nous gardons de $F$.} Les appariements qui respectent $F$ servent à l'étape à trois
+vues, et $F$ lui-même donne les deux premières caméras. Dans la démo, les droites vertes sont des
+droites épipolaires. Elles se coupent toutes à l'épipôle \emph{par construction} ($F$ est de rang 2) :
+c'est une illustration, pas un test.
 
 \begin{piege}
 \begin{itemize}
@@ -233,143 +370,380 @@ approxime en pixels la plus petite correction des deux points qui rendrait l'app
         0,89). Elle utilise les mêmes points et n'apporte rien de plus. La part d'inliers de $F$ est
         saturée près de 1 (rapport médian 0,985).
   \item \textbf{Une contrainte de droite, pas de point.} Un point qui glisse le long de sa droite
-        épipolaire n'est pas vu par $F$. D'où le test à trois vues.
+        épipolaire respecte toujours $F$. Avec deux vues, une scène qui se déforme peut donc passer
+        inaperçue. D'où le test à trois vues.
 \end{itemize}
 \end{piege}
 
-\subsection{Le test à trois vues (Session 7)}
+\begin{relire}
+Cours 4, p.~77--107 (géométrie épipolaire, 8 points, normalisation). Les mêmes diapositives
+reviennent dans le Cours 6, p.~8--20. TP 4 (\texttt{course/labs/}). Code :
+\texttt{src/geometry/fundamental.py}, \texttt{normalization.py}, \texttt{errors.py}.
+\end{relire}
 
-\begin{intuition}
-Deux vues suffisent à trianguler un point 3D. Une troisième vue doit alors voir ce point exactement là
-où la géométrie le prévoit : la contrainte devient un \emph{point}, plus une droite.
-\end{intuition}
+%-------------------------------------------------------------------------------------
+\subsection{Trois vues : triangulation, calibration, erreur de reprojection}\label{sec:tv}
 
-(\texttt{src/geometry/multiview.py}), sur les images $(t-24,\,t-12,\,t)$ :
-\begin{enumerate}
-  \item \textbf{Suivi} : on enchaîne les appariements $1\to2$ et $2\to3$.
-  \item \textbf{Caméras depuis $F_{12}$} (H\&Z résultat 9.14) :
-  \[ P_1=[I\,|\,\mathbf 0],\qquad P_2=\bigl[[\mathbf e']_\times F\ \big|\ \mathbf e'\bigr],\qquad F\T\mathbf e'=0 .\]
-  Reconstruction \emph{projective} : pas besoin de la calibration $K$.
-  \item \textbf{Triangulation linéaire} : de $\lambda\x=P\X$ on tire, par vue,
-  $(u\,\mathbf p_3\T-\mathbf p_1\T)\X=0$ et $(v\,\mathbf p_3\T-\mathbf p_2\T)\X=0$ ; 4 équations,
-  $\X$ = vecteur singulier de plus petite valeur singulière.
-  \item \textbf{Calibration de la troisième caméra par DLT} : $M$ ($3\times4$, 11 degrés de liberté),
-  2 équations par correspondance 3D--2D, donc au moins 6 points, dans un RANSAC (seuil 2 px).
-  \item \textbf{Mesure} : erreur de reprojection médiane $\|\x_3-\pi(M\X)\|$ dans la vue 3, en pixels.
-\end{enumerate}
-Pourquoi pas le transfert épipolaire (intersection de deux droites épipolaires dans la vue 3) ? Quand
-les trois centres de caméra sont alignés (caméra qui avance tout droit), les deux droites sont
-confondues et l'intersection n'existe pas. Le DLT de caméra n'a pas ce problème.
+C'est la mesure principale de la prédiction P1. Elle utilise trois images espacées de 12 images
+(0,5\,s) : $t-24$, $t-12$ et $t$. Appelons-les vues 1, 2 et 3.
+
+\paragraph{L'idée, avec un exemple concret.} Prenons le coin d'une fenêtre. Dans une vraie vidéo,
+ce coin a une position 3D fixe. Ses positions dans les vues 1 et 2 suffisent à calculer cette
+position 3D (triangulation : c'est l'intersection des deux rayons). Une fois tous les points 3D
+calculés, on cherche \emph{la} caméra de la vue 3 qui les projette au bon endroit. Si la scène est
+rigide, une seule caméra suffit pour tous les points : chacun retombe à moins d'un demi-pixel de
+l'endroit où on l'observe vraiment. Un générateur n'a pas de scène 3D. S'il redessine la façade un
+peu différemment entre les vues (une fenêtre légèrement déplacée, une perspective qui dérive), les
+points 3D calculés avec les vues 1 et 2 ne correspondent plus à la vue 3. Aucune caméra ne peut
+alors faire retomber tous les points à leur place : l'erreur augmente.
+
+\begin{center}
+\begin{tikzpicture}[font=\small,scale=1.05]
+\coordinate (X) at (3,3.4);
+\coordinate (C1) at (0,0); \coordinate (C2) at (3,0); \coordinate (C3) at (7.5,0);
+\foreach \c/\n in {C1/1,C2/2,C3/3} {
+  \draw[very thick,gray] ($(\c)+(-1,0.9)$)--($(\c)+(1,0.9)$);
+  \fill (\c) circle (2pt); \node[below] at (\c) {vue \n};}
+\draw[blue,thick] (C1)--(X); \draw[blue,thick] (C2)--(X);
+\draw[orange!80!black,thick,dashed] (X)--(C3);
+\fill (X) circle (2.2pt) node[above] {point 3D $\X$, triangulé avec les vues 1 et 2};
+\fill[blue] (0.794,0.9) circle (1.8pt) node[above left] {$\x_1$};
+\fill[blue] (3,0.9) circle (1.8pt) node[above left] {$\x_2$};
+\fill[orange!80!black] (6.309,0.9) circle (1.8pt);
+\node[orange!80!black,anchor=north east] at (6.2,0.82) {prévu : $\pi(M\X)$};
+\fill[red] (6.9,0.9) circle (1.8pt);
+\node[red,anchor=north west] at (6.95,0.82) {$\x_3$ observé};
+\draw[red,<->] (6.309,1.25)--(6.9,1.25) node[midway,above] {erreur $e$};
+\draw[red,densely dotted] (6.309,0.9)--(6.309,1.25) (6.9,0.9)--(6.9,1.25);
+\end{tikzpicture}
+\end{center}
+
+\deuxdiapos{c7_p019.jpg}{Cours 7, p.~19 : relier les appariements de proche en proche (pistes).}{c7_p012.jpg}{Cours 7, p.~12 : calibration d'une caméra par DLT, puis RANSAC.}
+
+\paragraph{Étape 1 : suivre les points sur trois images} (Cours 7, p.~19). On apparie les vues 1 et 2,
+puis les vues 2 et 3 (section~\ref{sec:sift}). Un point est \emph{suivi} si son partenaire dans la vue 2
+a lui-même un partenaire dans la vue 3. On garde seulement les points qui respectent $F_{12}$ (le $F$
+entre les vues 1 et 2, estimé par RANSAC). Il en faut au moins 12.
+
+\paragraph{Étape 2 : deux caméras à partir de $F_{12}$.} On ne connaît ni la focale ni le mouvement
+de la caméra. On prend donc les caméras les plus simples compatibles avec $F$ (pas dans le cours :
+Hartley et Zisserman, résultat 9.14) :
+\[ P_1=[I\,|\,\mathbf 0],\qquad P_2=\bigl[\,[\mathbf e']_\times F\ \big|\ \mathbf e'\,\bigr],\qquad
+F\T\mathbf e'=0,\qquad
+[\mathbf a]_\times=\begin{pmatrix}0&-a_3&a_2\\ a_3&0&-a_1\\ -a_2&a_1&0\end{pmatrix}. \]
+$\mathbf e'$ est l'épipôle de l'image 2, et $[\mathbf a]_\times\mathbf b=\mathbf a\times\mathbf b$.
+La reconstruction obtenue n'est pas la vraie scène. Elle est juste \og à une transformation
+projective près \fg{} : il existe une matrice $4\times4$ inconnue $H$ telle que les vrais points
+sont $H^{-1}\X$. Le Cours 7, p.~24--25, le dit : la structure n'est pas unique. Ce n'est pas un
+problème pour nous, car les projections ne changent pas :
+\[ P\,\X = (P H^{-1})(H\X). \]
+Si une vraie caméra explique la vue 3 dans la vraie scène, alors une caméra (la vraie, multipliée par
+$H^{-1}$) l'explique aussi dans notre reconstruction. Le test ne demande donc pas la calibration $K$.
+
+\paragraph{Étape 3 : trianguler} (Cours 7, p.~11 pose la question). On note $\mathbf p_1\T,\mathbf
+p_2\T,\mathbf p_3\T$ les trois lignes d'une caméra $P$. De $\lambda\x=P\X$, on a
+$\lambda=\mathbf p_3\T\X$, donc $u=\mathbf p_1\T\X/\mathbf p_3\T\X$ et $v=\mathbf p_2\T\X/\mathbf p_3\T\X$.
+En multipliant, on obtient deux équations \emph{linéaires} en $\X$ :
+\[ (u\,\mathbf p_3\T-\mathbf p_1\T)\,\X=0,\qquad (v\,\mathbf p_3\T-\mathbf p_2\T)\,\X=0 . \]
+Deux vues donnent 4 équations pour les 4 inconnues de $\X$ (à un facteur près). On les empile dans une
+matrice $4\times4$, et $\X$ est le vecteur singulier de plus petite valeur singulière, comme pour $F$.
+
+\begin{exemple}
+$P_1=[I|\mathbf 0]$ et $P_2=[I|(-1,0,0)\T]$ (caméra 2 décalée d'une unité vers la droite, $K=I$). Le
+point 3D $(0,0,5)$ se voit en $\x_1=(0,0)$ et $\x_2=(-0{,}2,\ 0)$. La vue 1 donne $X=0$ et $Y=0$. La
+première équation de la vue 2 donne $-0{,}2\,Z-(X-W)=0$. Avec $X=0$ et $W=1$, on trouve $Z=5$.
+\end{exemple}
+
+\paragraph{Étape 4 : calibrer la caméra de la vue 3 par DLT} (Cours 7, p.~12). On connaît maintenant
+$n$ points 3D $\X_i$ et leurs positions $\x_i=(x_i,y_i)$ dans la vue 3. On cherche la caméra $M$
+($3\times4$) telle que $w_i\,\x_i=M\X_i$. Avec $M_1,M_2,M_3$ les lignes de $M$, on élimine $w_i$ comme
+ci-dessus :
+\[ (M_1\X_i)-x_i\,(M_3\X_i)=0,\qquad (M_2\X_i)-y_i\,(M_3\X_i)=0 . \]
+C'est linéaire dans les 12 coefficients de $M$ : $A\,\mathrm{vec}(M)=0$, avec 2 équations par point.
+$M$ a 11 degrés de liberté (facteur d'échelle), donc il faut \textbf{au moins 6 points}, et
+$\mathrm{vec}(M)$ est le vecteur propre de $A\T A$ de plus petite valeur propre (p.~12). Comme pour
+$F$, on normalise d'abord les points (centrés, distance moyenne $\sqrt2$ pour les pixels ; norme 1
+pour les points 3D). La p.~12 se termine par \og Outliers $\to$ RANSAC ! \fg{} : c'est ce que nous
+faisons, avec des tirages de 6 points, un seuil de 2\,px et au plus 1000 tirages.
+
+\diapo[0.62]{c7_p023.jpg}{Cours 7, p.~23 : l'erreur de reprojection, la quantité que minimise le bundle adjustment.}
+
+\paragraph{Étape 5 : mesurer.} Pour chaque point suivi,
+\[ e_i=\bigl\|\,\x_{3,i}-\pi(M\X_i)\,\bigr\|\quad\text{(en pixels)},\qquad
+\text{erreur à trois vues}=\mathrm{médiane}_i\ e_i . \]
+C'est l'erreur de reprojection de la p.~23, sur une seule caméra et sans optimisation non linéaire. La
+médiane est prise sur tous les points suivis, y compris ceux que RANSAC a rejetés : une scène qui se
+déforme crée justement des points qu'aucune caméra n'explique. Sur \texttt{vid6} : 0,44\,px pour
+le réel, 0,64\,px pour l'IA (médiane sur le clip).
+
+\paragraph{Pourquoi c'est un vrai test.} Comptons. Avec $n=300$ points suivis, la vue 3 donne $2n=600$
+mesures. La caméra $M$ n'a que 11 inconnues, et les points 3D sont déjà fixés par les vues 1 et 2. Il
+reste donc $600-11=589$ contraintes que rien n'a été ajusté pour satisfaire. Avec $F$ seul, chaque
+point ne donne qu'une contrainte (être sur une droite). Ici, il en donne deux (être sur un point).
+
+\paragraph{Pourquoi pas le tenseur trifocal ou le transfert épipolaire ?} Le Cours 7, p.~5, dit que
+trois vues sont décrites par le tenseur trifocal. Une version simple serait le transfert épipolaire :
+placer le point dans la vue 3 à l'intersection de deux droites épipolaires. Mais nos clips sont
+souvent des drones qui avancent tout droit : les trois centres de caméra sont alignés, les deux
+droites se confondent, et l'intersection n'existe pas. Le DLT de caméra n'a pas ce problème.
 
 \begin{resultat}
-Vidéos synthétiques (\texttt{src/geometry/synth\_video.py}) : une scène rigide nette, la même floutée
-($\sigma=1{,}5$, rendu seulement), et la même scène qui se déforme lentement (dérive 3D de 4 px). La
-\emph{croissance} de l'erreur entre les écarts $k=5$ et $k=24$ vaut 1,43 (nette), 1,40 (floue) et
-3,12 (dérive). La croissance voit la dérive, pas le flou.
+Vérification de l'instrument sur vidéos synthétiques (\texttt{src/geometry/synth\_video.py}) : une
+scène rigide nette, la même floutée ($\sigma=1{,}5$, rendu seulement), et la même scène qui se déforme
+lentement (dérive 3D de 4 px). La \emph{croissance} de l'erreur entre les écarts $k=5$ et $k=24$ vaut
+1,43 (nette), 1,40 (floue) et 3,12 (dérive). Une scène qui dérive fait bien monter l'erreur, comme
+prévu par P1, et la croissance la distingue d'un simple flou.
 \end{resultat}
 
 \begin{piege}
-L'erreur à trois vues dépend aussi de la précision de localisation des points (rendu : netteté,
-texture, compression). L'étude des paires utilise la valeur image par image, pas la croissance : un
-écart IA/réel peut donc venir de la 3D \emph{ou} du rendu. C'est la question ouverte du projet.
+L'erreur à trois vues dépend aussi de la précision avec laquelle SIFT place les points (rendu :
+netteté, texture, compression). L'étude des paires utilise la valeur image par image, pas la
+croissance : un écart IA/réel peut donc venir de la 3D \emph{ou} du rendu. C'est la question ouverte
+du projet.
 \end{piege}
 
-\subsection{V3 : changement de texture après compensation (Sessions 3 et 6)}
+\begin{relire}
+Cours 7, p.~11--12 (calibration et triangulation), p.~19 (pistes), p.~23 (erreur de reprojection),
+p.~24--25 (ambiguïté), p.~5 (trois vues). Hors cours : Hartley et Zisserman, résultat 9.14 (caméras
+depuis $F$) et chapitre 12 (triangulation). Code : \texttt{src/geometry/multiview.py} et
+\texttt{three\_view\_points} dans \texttt{src/demo/measure.py}.
+\end{relire}
 
-\begin{intuition}
-On recale l'image $t$ sur l'image $t-1$ grâce au flot optique. Dans une vraie vidéo, la texture fine
-recalée est la même, au bruit près. Dans une vidéo générée, elle \og bouillonne \fg{} : elle change
-même là où le mouvement est compensé.
-\end{intuition}
+%-------------------------------------------------------------------------------------
+\subsection{Texture : flot optique, recalage et haute fréquence (V3)}\label{sec:v3}
 
-\begin{enumerate}
-  \item Flot dense de Farnebäck aller $f$ et retour $b$.
-  \item Test aller-retour : un pixel est gardé si $\|f(\x)+b(\x+f(\x))\|<0{,}5+0{,}05\,\|f(\x)\|$
-        (élimine occlusions et échecs du flot).
-  \item On recale la partie haute fréquence ($I-G_{1,5}*I$) et on prend le résidu médian sur les pixels
-        gardés, divisé par le niveau de bruit robuste de l'image ($1{,}4826\times$ médiane des valeurs
-        absolues haute fréquence).
-\end{enumerate}
+C'est la mesure de la prédiction P2. Elle compare deux images consécutives, $t-1$ et $t$.
+
+\paragraph{L'idée.} Si on connaît le mouvement de chaque pixel entre $t-1$ et $t$, on peut
+\og ramener \fg{} l'image $t$ sur l'image $t-1$. Dans une vraie vidéo, les deux images recalées sont
+alors identiques, au bruit du capteur près : un caillou reste le même caillou. Dans une vidéo générée,
+la texture fine \og bouillonne \fg{} : les feuilles et les graviers sont redessinés un peu
+différemment à chaque image, même là où le mouvement est bien compensé.
+
+\deuxdiapos{c6_p048.jpg}{Cours 6, p.~48 : un même point 3D doit avoir le même aspect dans toutes les vues.}{c3_p082.jpg}{Cours 3, p.~82 : recalage inverse, chaque pixel va chercher sa valeur.}
+
+\paragraph{Étape 1 : le flot optique de Farnebäck} (pas dans le cours ; Farnebäck 2003,
+\texttt{cv2.calcOpticalFlowFarneback}). Le flot donne, pour chaque pixel $\x$ de l'image $a$ (au temps
+$t-1$), son déplacement $\mathbf f(\x)$ vers l'image $b$ (au temps $t$). C'est un appariement
+\emph{dense}, un par pixel, comme la mise en correspondance stéréo du Cours 6, p.~24--25. Farnebäck
+approche l'image autour de chaque pixel par un polynôme de degré 2,
+$I(\x)\approx\x\T A\x+\mathbf b\T\x+c$. Si l'image se décale de $\mathbf d$, le polynôme devient
+$\x\T A\x+(\mathbf b-2A\mathbf d)\T\x+\dots$, donc $\mathbf d=-\tfrac12A^{-1}(\mathbf b'-\mathbf b)$.
+Il le fait sur une pyramide de 3 niveaux (image réduite de moitié à chaque niveau, comme la pyramide
+gaussienne du Cours 2, p.~74--76) pour suivre les grands mouvements, avec une fenêtre de 15 pixels.
+
+\paragraph{Étape 2 : test aller-retour.} On calcule le flot aller $\mathbf f$ (de $a$ vers $b$) et le
+flot retour $\mathbf g$ (de $b$ vers $a$). Si le pixel est bien suivi, aller puis revenir ramène au
+point de départ. On garde le pixel seulement si
+\[ \bigl\|\mathbf f(\x)+\mathbf g\bigl(\x+\mathbf f(\x)\bigr)\bigr\| < 0{,}5+0{,}05\,\|\mathbf f(\x)\| . \]
+Cela retire les zones cachées ou découvertes (occlusions) et les erreurs du flot.
+
 \begin{exemple}
-Texture synthétique translatée de 1 px par image : 0,001. Même texture avec une texture fine nouvelle
-à chaque image (bouillonnement) : 0,66.
+$\mathbf f=(5,\ 0)$ et, au point d'arrivée, $\mathbf g=(-4{,}9,\ 0{,}1)$ : $\|(0{,}1,\ 0{,}1)\|=0{,}14<0{,}75$,
+gardé. Si le point d'arrivée est caché derrière un arbre, $\mathbf g$ y vaut par exemple $(0,0)$ :
+$5>0{,}75$, rejeté.
 \end{exemple}
 
-\subsection{I1 : part du bruit en haute fréquence (Sessions 1--2)}
+\deuxdiapos{c2_p025.jpg}{Cours 2, p.~25 : image $-$ image floutée $=$ détails (filtre passe-haut).}{c2_p024.jpg}{Cours 2, p.~24 : la gaussienne retire les hautes fréquences (passe-bas).}
 
-\begin{intuition}
-Le filtre médian $3\times3$ efface la scène et garde le bruit. Le bruit d'un capteur est indépendant
-d'un pixel à l'autre : beaucoup d'énergie à haute fréquence. Un générateur décode ses images depuis une
-grille latente plus grossière : son \og bruit \fg{} est plus lisse.
-\end{intuition}
+\paragraph{Étape 3 : ne garder que la texture fine.} On ne compare pas les images entières : un
+changement de lumière ou de flou changerait tout. On garde seulement les détails, exactement comme la
+p.~25 du Cours 2 :
+\[ D(I)=I-G_{1{,}5}*I,\qquad G_\sigma(x,y)=\frac{1}{2\pi\sigma^2}\,e^{-\frac{x^2+y^2}{2\sigma^2}}\quad
+\text{(Cours 2, p.~21)}, \]
+avec $\sigma=1{,}5$\,px. Le flou gaussien est un passe-bas (p.~24), donc $D$ est un passe-haut.
 
-Résidu $r=I-\mathrm{médiane}_{3\times3}(I)$, fenêtre de Hann sur le carré central $512\times512$,
-spectre de puissance $|\hat r(f)|^2$, puis
-\[ h=\frac{\sum_{\|f\|>0{,}25}|\hat r(f)|^2}{\sum_{\|f\|>0}|\hat r(f)|^2}\qquad(0{,}5 = \text{fréquence de Nyquist}). \]
+\paragraph{Étape 4 : recaler et comparer} (Cours 3, p.~82--83). Pour chaque pixel gardé, on va
+chercher dans $D(b)$ la valeur à l'endroit où le pixel est arrivé (recalage inverse), avec une
+interpolation bilinéaire car $\x+\mathbf f(\x)$ tombe entre les pixels :
+\[ r(\x)=\Bigl|\,D(a)(\x)-D(b)\bigl(\x+\mathbf f(\x)\bigr)\Bigr| . \]
+
+\paragraph{Étape 5 : normaliser.} Une scène très texturée a de grands détails, donc de grands
+$r(\x)$. On divise par le niveau de détail de l'image $a$ :
+\[ \text{changement de texture}=\frac{\mathrm{médiane}_{\x\ \text{gardé}}\ r(\x)}
+{1{,}4826\cdot\mathrm{médiane}_{\x}\,\bigl|D(a)(\x)\bigr|} . \]
+Le facteur 1,4826 vient de la loi normale : si $z$ suit $\mathcal N(0,\sigma^2)$, la médiane de $|z|$
+vaut $0{,}6745\,\sigma$, et $1/0{,}6745=1{,}4826$. Le dénominateur est donc un écart-type estimé
+de façon robuste (il ignore les quelques pixels extrêmes). La mesure dit quelle part du détail
+change d'une image à l'autre une fois le mouvement compensé. Sur \texttt{vid6} : 0,27 pour le réel,
+0,41 pour l'IA.
+
 \begin{exemple}
-Bruit gaussien indépendant sur une image plate : $h=0{,}94$. Même bruit tiré sur une grille deux fois
-plus grossière puis agrandi (comme un décodeur) : $h=0{,}49$.
+Vérification de l'instrument : texture synthétique translatée de 1 px par image, 0,001 ; même texture
+avec une texture fine nouvelle à chaque image (bouillonnement), 0,66.
 \end{exemple}
 
-\subsection{Comparer deux clips : bootstrap, mouvement égal, test de signe}
+\begin{piege}
+La mesure du réel n'est jamais nulle : le bruit du capteur change à chaque image, et il est dans
+$D$. La valeur à comparer est donc celle de l'IA \emph{par rapport} au réel de la même scène.
+\end{piege}
 
-\begin{intuition}
-Toutes les erreurs grandissent avec le mouvement, et la caméra générée bouge moins. Il faut comparer
-ce qui est comparable, et dire avec quelle incertitude.
-\end{intuition}
+\begin{relire}
+Cours 2, p.~21--25 (gaussienne, passe-bas, détails par soustraction). Cours 3, p.~80--83 (recalage,
+interpolation). Cours 6, p.~24--25 et p.~45--49 (correspondance dense, cohérence photométrique).
+Hors cours : G.~Farnebäck, \emph{Two-frame motion estimation based on polynomial expansion}, SCIA
+2003. Code : \texttt{src/features/video\_temporal.py}.
+\end{relire}
 
+%-------------------------------------------------------------------------------------
+\subsection{Bruit : filtre médian et transformée de Fourier (I1)}\label{sec:i1}
+
+C'est la mesure de la prédiction P3. Elle n'utilise que l'image $t$.
+
+\paragraph{L'idée.} Un capteur ajoute à chaque pixel un petit bruit, tiré indépendamment de celui des
+voisins (Cours 2, p.~10 : on le réduit en moyennant plusieurs photos, car il change à chaque fois).
+Un bruit indépendant d'un pixel à l'autre peut alterner d'un pixel au suivant : il a beaucoup
+d'énergie aux fréquences les plus fines. Un générateur, lui, fabrique l'image sur une grille plus
+petite (la grille \og latente \fg{}), puis l'agrandit avec un décodeur. Un agrandissement ne peut pas
+créer de détails plus fins que la grille de départ : son \og grain \fg{} est plus lisse.
+
+\deuxdiapos{c2_p065.jpg}{Cours 2, p.~65 : le motif le plus fin possible alterne à chaque pixel (limite de Nyquist).}{c2_p067.jpg}{Cours 2, p.~67 : échantillonnage, fréquences et analyse de Fourier.}
+
+\paragraph{Étape 1 : isoler le bruit.} On retire la scène avec un filtre médian $3\times3$ : chaque
+pixel est remplacé par la médiane de ses 9 voisins. Le résidu
+\[ \rho = I-\mathrm{médiane}_{3\times3}(I) \]
+contient surtout le bruit et la texture la plus fine. Le filtre médian n'est pas dans le cours (le
+Cours 2, p.~15--24, présente la moyenne et la gaussienne). Nous le préférons ici car il garde les
+bords nets : un contour n'entre presque pas dans le résidu.
+
+\paragraph{Étape 2 : passer en fréquences.} Toute image de $N\times N$ pixels s'écrit comme une somme
+d'ondes $\cos\bigl(2\pi(f_x x+f_y y)+\varphi\bigr)$. La transformée de Fourier discrète (FFT) donne
+l'amplitude de chaque onde, pour $f_x,f_y\in\{-\tfrac12,\dots,\tfrac12-\tfrac1N\}$ cycle par pixel.
+Lecture de $|f|=\sqrt{f_x^2+f_y^2}$ :
 \begin{itemize}
-  \item \textbf{Rapport brut} : médiane sur les images de chaque clip, rapport IA/réel. Intervalle à
-        95\,\% par \textbf{bootstrap par blocs} : on tire des blocs de 12 images consécutives (0,5 s)
-        avec remise, 2000 fois, chaque clip de son côté. Les blocs gardent la dépendance entre images
-        voisines ; un bootstrap image par image donnerait un intervalle trop étroit.
-  \item \textbf{À mouvement égal} : sur les images des deux clips (mouvement $m>0{,}3$ px),
-        $\log y = a + b\log m + c\,[\text{IA}]$ par moindres carrés ; $e^c$ est le rapport IA/réel à
-        mouvement égal. Si moins de 30\,\% des images sont dans la plage de mouvement commune aux deux
-        clips, la paire est \emph{non comparable} (la régression extrapolerait).
-  \item \textbf{Sur les paires} : on compte les paires IA plus haute / plus basse / sans écart, et on
-        fait un test de signe (loi binomiale de paramètre 1/2).
+  \item $|f|=0{,}5$ : un motif qui alterne clair / sombre à chaque pixel. C'est le plus fin possible,
+        la limite de Nyquist (Cours 2, p.~65 et p.~67 : il faut au moins 2 échantillons par cycle) ;
+  \item $|f|=0{,}25$ : un motif qui se répète tous les 4 pixels ;
+  \item $|f|$ proche de 0 : des variations lentes, sur des dizaines de pixels.
 \end{itemize}
+On prend le carré central de $512\times512$ pixels. On le multiplie par une fenêtre de Hann
+$w(n)=\tfrac12\bigl(1-\cos\tfrac{2\pi n}{N-1}\bigr)$, qui ramène doucement les bords à zéro. Sans
+elle, la coupure nette des bords créerait de fausses hautes fréquences. Puis
+\[ \hat\rho=\mathrm{FFT}(w\cdot\rho),\qquad \text{puissance } |\hat\rho(f)|^2 ,\qquad
+h=\frac{\sum_{|f|>0{,}25}|\hat\rho(f)|^2}{\sum_{|f|>0}|\hat\rho(f)|^2} . \]
+$h$ est la part de la puissance du bruit au-dessus de 0,25 cycle par pixel. On exclut $f=0$, qui est
+seulement la luminosité moyenne.
 
-%=====================================================================================
-\section{Ce que nous avons mesuré}
-%=====================================================================================
+\begin{exemple}
+Un bruit indépendant a un spectre plat : la même puissance à toutes les fréquences du carré
+$[-\tfrac12,\tfrac12]^2$, d'aire 1. Le disque $|f|\le0{,}25$ a une aire $\pi\cdot0{,}25^2=0{,}196$, donc
+$h\approx1-0{,}196=0{,}80$ avant le filtre médian. Le résidu du médian retire encore des basses
+fréquences : sur une image plate avec un bruit gaussien indépendant, nous mesurons $h=0{,}94$. Le même
+bruit tiré sur une grille deux fois plus grossière puis agrandi, comme le ferait un décodeur : $h=0{,}49$.
+\end{exemple}
 
-\subsection{Données}
-15 paires de 13 vidéos réelles en 1080p (\texttt{configs/pair\_study.yaml}) : \texttt{vid5} a deux
-versions générées (Gemini Omni et Seedance~2), \texttt{vid14} deux générations. Normalisation
-identique (24 fps, petit côté 1080 px, H.264 CRF 18), 0,5 s retirée au début (première image réelle en
-image-to-video), 6 s gardées, 10\,\% du bas recadrés (filigranes). Quatre vidéos réelles étaient en
-30 fps (\texttt{vid5}, \texttt{vid11}, \texttt{vid12}, \texttt{vid20}).
+\deuxdiapos{c2_p078.jpg}{Cours 2, p.~78 : agrandir une image.}{c2_p081.jpg}{Cours 2, p.~81 : les filtres de reconstruction (bilinéaire, bicubique) lissent.}
 
-\subsection{Le tri : de onze mesures à quatre}
-\begin{resultat}
-Première étude sur les mêmes 15 paires avec onze mesures. Retirées :
-\begin{itemize}
-  \item distance de Sampson : redondante avec l'erreur à trois vues (Spearman 0,89) ;
-  \item part d'inliers de $F$ : saturée (rapport médian 0,985), corrélée à Sampson ($-0{,}67$) ;
-  \item points de fuite (I2) : pas d'écart dans 9 paires sur 12 pour l'écart au point de fuite ; les
-        deux mesures dans le temps au-dessus de 1 dans 5 paires sur 11 et 4 sur 9, souvent non
-        mesurables ;
-  \item pics périodiques du spectre : IA plus haute 5 fois, plus basse 6 fois ;
-  \item changement des pixels immobiles : rapport médian 1,01, test de signe $p=1$.
-\end{itemize}
-\end{resultat}
+\paragraph{Pourquoi le générateur a un $h$ plus bas.} Agrandir, c'est interpoler (Cours 2,
+p.~78--83), donc filtrer avec un noyau de reconstruction qui lisse. Une image agrandie d'un facteur 2
+n'a presque pas de contenu au-dessus de 0,25 cycle par pixel, la limite de Nyquist de la petite
+grille. Le décodeur d'un générateur apprend à ajouter des détails, mais le grain au niveau du pixel
+reste plus faible que celui d'un vrai capteur. Sur \texttt{vid6} : $h=0{,}71$ pour le réel, $0{,}65$
+pour l'IA. Le réel n'atteint pas 0,94 : le dématriçage du capteur (Cours 1, p.~59--60) et la
+compression H.264 corrèlent déjà les pixels voisins.
 
-\subsection{Les quatre mesures sur les 15 paires}
+\begin{relire}
+Cours 2, p.~10 (bruit), p.~21--24 (gaussienne, passe-bas), p.~60--71 (échantillonnage, Nyquist,
+repliement), p.~78--86 (agrandissement, interpolation). Cours 1, p.~59--60 (capteur de Bayer).
+Hors cours : filtre médian, FFT et fenêtre de Hann (tout manuel de traitement du signal). Code :
+\texttt{src/features/image\_frequency.py}.
+\end{relire}
+
+%-------------------------------------------------------------------------------------
+\subsection{Comparer deux clips : mouvement égal, bootstrap, votes}\label{sec:cmp}
+
+Cette partie n'est pas dans le cours : ce sont des statistiques. Elle est pourtant indispensable,
+car les quatre courbes ne se comparent pas directement.
+
+\paragraph{Pourquoi \og à mouvement égal \fg{}.} Plus la caméra bouge, plus les points sont déformés
+d'une image à l'autre, et plus toutes nos erreurs grandissent. Or le générateur choisit sa vitesse,
+et sa caméra bouge souvent moins (10 paires sur 15). Comparer les médianes brutes avantagerait l'IA.
+
+\paragraph{Le modèle.} Sur chaque image $t$, on a une valeur $y_t$ (l'erreur à trois vues, par
+exemple) et le mouvement $m_t$. On suppose $y\approx A\,m^{b}$ pour le réel et $y\approx A\,m^{b}\cdot
+\rho$ pour l'IA. En passant au logarithme,
+\[ \log y = a + b\,\log m + c\,[\text{IA}],\qquad [\text{IA}]=1\text{ pour une image du clip IA, 0 sinon}, \]
+qu'on ajuste par moindres carrés sur les images des deux clips (avec $m>0{,}3$\,px). La pente $b$,
+commune aux deux clips, absorbe l'effet du mouvement. $e^c=\rho$ est le rapport IA/réel \emph{à
+mouvement égal}. Exemple : si à 10\,px de mouvement le réel a une erreur de 0,3\,px et l'IA de 0,5\,px,
+$e^c\approx1{,}67$. Si moins de 30\,\% des images tombent dans la plage de mouvement commune aux deux
+clips, la paire est \emph{non comparable} : la droite devrait extrapoler.
+
+\paragraph{L'intervalle à 95\,\%} (bootstrap par blocs). Le rapport est calculé sur quelques centaines
+d'images, il aurait pu être un peu différent. On découpe chaque clip en blocs de 12 images consécutives,
+on tire des blocs au hasard avec remise jusqu'à retrouver la longueur du clip, et on refait
+l'ajustement. Répété 2000 fois (1000 dans la démo), cela donne 2000 rapports, dont on garde les
+centiles 2,5 et 97,5. On tire des blocs, et pas des images seules, car deux images voisines se
+ressemblent presque : elles ne sont pas des mesures indépendantes.
+
+\paragraph{Les votes de la démo.} Chaque règle (P1 : erreur à trois vues plus grande, P2 : texture
+qui change plus, P3 : part de haute fréquence plus petite) vote pour le clip qui a l'air généré. Elle
+ne vote pas si le rapport est à moins de 5\,\% de 1, si les mouvements se recouvrent à moins de 30\,\%,
+ou s'il y a moins de 24 images mesurées. Le clip qui a au moins 2 votes sur 3 est déclaré généré.
+Le mouvement ne vote pas : c'est la quantité à laquelle on compare.
+
+\paragraph{Sur les 15 paires.} On compte les paires où l'IA est plus haute, plus basse, ou sans écart
+(intervalle qui contient 1), et on fait un test de signe : si l'IA n'était ni plus haute ni plus basse
+en général, chaque paire serait un pile ou face (loi binomiale de paramètre 1/2).
+
+%-------------------------------------------------------------------------------------
+\subsection{Récapitulatif : où relire}
 
 \begin{table}[!htbp]
 \centering\small
-\begin{tabular}{@{}lccccccc@{}}
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}lll@{}}
 \toprule
- & \multicolumn{4}{c}{brut, 15 paires} & \multicolumn{3}{c}{mouvement égal, 11 paires} \\
-\cmidrule(lr){2-5}\cmidrule(l){6-8}
-Mesure & rapport médian & IA + & IA $-$ & $p$ signe & IA + & IA $-$ & = \\
+Notion & Dans le cours & Hors cours \\
 \midrule
-Mouvement image & 0,67 & 1 & 10 & 0,007 & -- & -- & -- \\
-Erreur à trois vues & 1,50 & 10 & 0 & 0,12 & 8 & 1 & 2 \\
-V3 texture & 1,16 & 6 & 2 & 0,12 & 7 & 0 & 4 \\
-I1 haute fréquence & 0,92 & 2 & 13 & 0,007 & 1 & 10 & 0 \\
+Projection, coordonnées homogènes & Cours 1, p.~48--55 ; Cours 4, p.~7--21 & \\
+SIFT, test du ratio & Cours 3, p.~20, 31--52 & \\
+RANSAC, nombre de tirages & Cours 3, p.~99--112 & \\
+$F$, 8 points normalisé & Cours 4, p.~77--107 ; Cours 6, p.~8--20 & \\
+Distance de Sampson & & Hartley \& Zisserman, éq.~11.9 \\
+Caméras depuis $F$ & Cours 7, p.~24--25 (ambiguïté) & Hartley \& Zisserman, rés.~9.14 \\
+Triangulation, DLT de caméra & Cours 7, p.~11--12 & \\
+Pistes, erreur de reprojection & Cours 7, p.~19, 23 & \\
+Flot optique dense & Cours 6, p.~24--25 (idée) & Farnebäck 2003 \\
+Recalage, interpolation & Cours 3, p.~80--83 & \\
+Gaussienne, passe-bas, passe-haut & Cours 2, p.~21--25 & \\
+Nyquist, agrandissement & Cours 2, p.~60--86 & \\
+Filtre médian, FFT, fenêtre de Hann & & manuel de traitement du signal \\
+Régression log-log, bootstrap, test de signe & & manuel de statistiques \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+%=====================================================================================
+\section{Vérifions-le sur 15 paires}
+%=====================================================================================
+
+\subsection{Données}
+Les vidéos réelles viennent de \url{https://www.pexels.com}, surtout des vues de drone (rues de
+banlieue, routes, bâtiments). Pour chacune, on génère une vidéo IA avec Gemini Omni ou Seedance en
+image-to-video, à partir de la première et de la dernière image de la vraie vidéo, parfois d'une image
+du milieu. Le drone a un mouvement stable : à partir de 2 ou 3 images, un générateur ne peut pas
+deviner les à-coups d'une caméra tenue à la main, et l'on comparerait deux mouvements au lieu de deux
+géométries. 15 paires de 13 vidéos réelles en 1080p (\texttt{configs/pair\_study.yaml}) :
+\texttt{vid5} a deux versions générées (Gemini Omni et Seedance~2), \texttt{vid14} deux générations.
+Normalisation identique (24 fps, petit côté 1080 px, H.264 CRF 18). On retire 0,5 s au début et 0,5 s
+à la fin, où la vidéo IA est presque une copie des images réelles données au générateur, et on garde
+tout le reste, sans recadrage (pas de filigrane) : 118 à 241 images par clip, soit 5 à 10 s. Quatre
+vidéos réelles étaient en 30 fps (\texttt{vid5}, \texttt{vid11}, \texttt{vid12}, \texttt{vid20}).
+
+\subsection{Les résultats, prédiction par prédiction}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{brut, 15 paires} & \multicolumn{3}{c}{mouvement égal} \\
+\cmidrule(lr){3-6}\cmidrule(l){7-9}
+Mesure & prédit & rapport médian & IA + & IA $-$ & $p$ signe & IA + & IA $-$ & = \\
+\midrule
+Mouvement image & -- & 0,69 & 1 & 10 & 0,001 & -- & -- & -- \\
+Erreur à trois vues & IA + & 1,54 & 11 & 1 & 0,12 & 9 & 0 & 3 \\
+V3 texture & IA + & 1,16 & 6 & 2 & 0,04 & 8 & 0 & 3 \\
+I1 haute fréquence & IA $-$ & 0,88 & 1 & 14 & 0,001 & 1 & 10 & 0 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -382,18 +756,22 @@ I1 haute fréquence & 0,92 & 2 & 13 & 0,007 & 1 & 10 & 0 \\
 
 \begin{resultat}
 \begin{itemize}
-  \item \textbf{La caméra générée bouge moins} : 10 paires sur 15 (rapport médian 0,67). Seule
-        \texttt{vid8} bouge plus (1,56).
-  \item \textbf{Erreur à trois vues plus grande} : brut, jamais significativement plus petite. À
-        mouvement égal : 8 paires IA plus haute (1,54 à 2,07), une IA plus basse (\texttt{vid8}, 0,86),
-        deux sans écart (\texttt{vid10} 1,29, \texttt{vid15} 0,96), quatre non comparables
-        (\texttt{vid5} ×2, \texttt{vid12}, \texttt{vid16}). Test de signe sur les 9 paires tranchées :
-        $p=0{,}04$ ; par scène (\texttt{vid14} une seule fois) 7 sur 8, $p=0{,}07$.
-  \item \textbf{V3} : à mouvement égal, plus haute 7 fois, jamais plus basse. Suit l'erreur à trois vues
-        (Spearman 0,60).
-  \item \textbf{I1} : plus basse pour l'IA dans 13 paires sur 15 (0,71 à 0,96 ; $p=0{,}007$), 11 scènes
-        sur 13. Exceptions : \texttt{vid10} (1,08), \texttt{vid12} (1,02).
-  \item \textbf{\texttt{vid15}} : la seule paire indiscernable (mouvement 0,98, trois vues 0,96, V3 0,99).
+  \item \textbf{La règle du mouvement égal est nécessaire.} L'erreur à trois vues grandit bien avec le
+        mouvement : pente $b$ positive dans 13 paires sur 15 (médiane 0,20). V3 et I1 en dépendent à
+        peine (pentes médianes $-0{,}02$ et $0{,}01$). Et la caméra IA bouge moins dans 10 paires sur 15
+        (rapport médian 0,69) ; seule \texttt{vid8} bouge plus (1,53).
+  \item \textbf{P1 vérifiée.} À mouvement égal, sur 12 paires comparables : IA plus haute 9 fois (1,51
+        à 2,09), jamais plus basse, sans écart 3 fois (\texttt{vid8} 0,97, \texttt{vid10} 1,02,
+        \texttt{vid15} 0,94). Test de signe sur les 9 paires tranchées : $p=0{,}004$ ; par scène
+        (\texttt{vid14} une seule fois) 8 sur 8, $p=0{,}008$. Non comparables : les deux \texttt{vid5}
+        et \texttt{vid16}. \texttt{vid12} passe tout juste le seuil (31\,\%).
+  \item \textbf{P2 vérifiée.} À mouvement égal, sur 11 paires comparables : plus haute 8 fois, jamais
+        plus basse. Suit l'erreur à trois vues (Spearman 0,51) : les vidéos qui bouillonnent le plus
+        sont aussi les moins rigides.
+  \item \textbf{P3 vérifiée.} Plus basse pour l'IA dans 14 paires sur 15 (0,72 à 0,94 ; $p=0{,}001$),
+        12 scènes sur 13. Seule exception : \texttt{vid10} (1,10).
+  \item \textbf{\texttt{vid15}} : la paire la plus proche (mouvement 0,96, trois vues 0,94, V3 1,03) ;
+        seul le bruit est nettement plus lisse (0,94).
 \end{itemize}
 \end{resultat}
 
@@ -401,25 +779,53 @@ I1 haute fréquence & 0,92 & 2 & 13 & 0,007 & 1 & 10 & 0 \\
 \begin{itemize}
   \item \textbf{Le biais de mouvement joue \emph{pour} l'IA.} La caméra générée bouge moins, et
         l'erreur grandit avec le mouvement : brut, l'IA est avantagée. Que l'erreur IA soit quand même
-        plus grande rend le résultat plus solide, pas moins. Exemple \texttt{vid16} : l'IA bouge deux
-        fois moins (13,3 contre 26,5 px) et a pourtant une erreur 2,3 fois plus grande. Notre règle ne
+        plus grande rend le résultat plus solide, pas moins. Exemple \texttt{vid16} : l'IA bouge 2,4
+        fois moins (13,7 contre 33,0 px) et a pourtant une erreur 2,2 fois plus grande. Notre règle ne
         la compte pas (mouvements sans plage commune).
   \item \textbf{I1 n'est pas du flou de bougé} : c'est la vidéo réelle qui bouge le plus, le flou
         baisserait sa part de haute fréquence, pas celle de l'IA. Mais I1 peut refléter la chaîne
-        d'encodage d'origine (téléphone contre plateforme du générateur).
-  \item \textbf{Sélection circulaire} : les quatre mesures sont choisies sur ces 15 paires. Les comptes
-        sont optimistes ; il faut de nouvelles paires, mesurées sans changer le choix.
+        d'encodage d'origine (caméra contre plateforme du générateur).
+  \item \textbf{Comment les mesures ont été choisies.} Les trois prédictions viennent du modèle physique
+        du projet, écrit avant toute mesure. Mais une première version du code mesurait onze grandeurs
+        sur ces mêmes 15 paires (alors coupées à 6 s et recadrées). Nous avons retiré : la distance de
+        Sampson (redondante avec l'erreur à trois vues, Spearman 0,89), la part d'inliers de $F$
+        (saturée), trois mesures de points de fuite (pas d'écart dans 9 paires sur 12, ou trop peu de
+        lignes), les pics périodiques du spectre (IA plus haute 5 fois, plus basse 6 fois) et le
+        changement des pixels immobiles ($p=1$). Les 15 paires sont donc une vérification cohérente,
+        pas une confirmation indépendante : il faut de nouvelles paires, mesurées sans rien changer.
+  \item \textbf{Paires fragiles.} Passer de 6 s recadrées à la vidéo entière a fait passer
+        \texttt{vid8} de \og réel plus haut \fg{} (0,86) à \og sans écart \fg{} (0,97), et \texttt{vid12}
+        de \og non comparable \fg{} à \og IA plus haute \fg{}.
   \item \textbf{Paires non indépendantes} : les deux \texttt{vid5} et les deux \texttt{vid14} partagent
         leur vidéo réelle.
 \end{itemize}
 \end{piege}
 
 \subsection{La démo}
-\texttt{python demo.py REEL IA -{}-short-side 1080} : vidéo de 20 s en $1920\times1080$, les deux clips
-côte à côte, une méthode par chapitre (V1 droites épipolaires, trois vues, V3, I1), les quatre valeurs
-recalculées à chaque image, puis un \textbf{verdict} : erreur à trois vues comparée à mouvement égal,
-avec V3 et I1 en appui (d'accord si V3 plus haute et I1 plus basse chez l'IA). Sur \texttt{vid6} :
-IA = 1,54 × réel [1,42 ; 1,65]. Le verdict compare deux clips de la même scène ; ce n'est pas un
+\texttt{python demo.py REEL IA} : vidéo de 20 s en $1920\times1080$, les deux clips
+côte à côte, une méthode par chapitre (droites épipolaires, trois vues, texture, bruit), les quatre
+valeurs recalculées à chaque image, la décision des trois règles en bas de chaque image, puis le
+\textbf{verdict} final. Sur \texttt{vid6}, les trois règles désignent \texttt{vid6fake} : erreur à trois
+vues 1,51 × [1,41 ; 1,63], texture 2,00 ×, haute fréquence 0,92 ×.
+
+\begin{intuition}
+\textbf{La décision en direct.} En bas de chaque image, nos trois prédictions deviennent trois
+\emph{règles de décision}, appliquées sans regarder le nom des vidéos : la vidéo générée est celle qui
+a la plus grande erreur à trois vues, le plus de changement de texture, et le moins de haute
+fréquence. Avec les images vues jusqu'ici, chaque règle calcule le rapport des deux vidéos à mouvement
+égal et vote pour l'une d'elles. Elle ne vote pas si l'écart est sous 5\,\% (le bruit de RANSAC), si
+les mouvements ont moins de 30\,\% de plage commune, ou s'il y a moins de 24 images mesurées. La vidéo
+désignée par au moins deux règles est encadrée en orange : on voit si la décision bascule pendant la
+lecture.
+\end{intuition}
+\begin{resultat}
+En fin de clip, sur les 15 paires : la vidéo générée est désignée 8 fois, la vraie jamais, pas de
+décision 7 fois (\texttt{vid5} ×2 et \texttt{vid16} : mouvements sans recouvrement ; \texttt{vid12} :
+seule la règle à trois vues peut voter ; \texttt{vid8}, \texttt{vid10}, \texttt{vid15} : règles en
+désaccord ou écarts sous 5\,\%). Pendant la lecture, la décision désigne un moment la vraie vidéo dans
+deux paires (\texttt{vid8} de 6,0 à 8,5 s, \texttt{vid10} de 3,1 à 4,8 s), puis revient à \og pas de
+décision \fg{}.
+\end{resultat} Le verdict compare deux clips de la même scène ; ce n'est pas un
 détecteur.
 
 %=====================================================================================
@@ -438,6 +844,7 @@ Les mouvements ne se recouvrent pas & Pas de conclusion ; refaire la vidéo gén
 L'IA est plus floue ou plus nette & L'erreur à trois vues bouge aussi : regarder la croissance, ou un contrôle. \\
 Un intervalle qui touche 1 & Pas d'écart mesurable ; ne pas lire le signe. \\
 Écart de moins de 5\,\% sur l'erreur à trois vues & Bruit de RANSAC. \\
+Une nouvelle mesure & D'abord prédire le sens de l'écart par la physique, puis vérifier sur un cas synthétique, puis sur les paires. \\
 Une mesure semble prometteuse sur nos paires & La confirmer sur de nouvelles paires sans la modifier. \\
 \bottomrule
 \end{tabular}
@@ -445,9 +852,9 @@ Une mesure semble prometteuse sur nos paires & La confirmer sur de nouvelles pai
 
 \subsection{Recette : analyser une paire}
 \begin{enumerate}
-  \item Vérifier que les deux clips ont la même résolution et la même cadence (sinon, normaliser à
-        la plus petite).
-  \item \texttt{python demo.py REEL IA -{}-short-side 1080 -{}-no-video} : verdict et CSV en quelques
+  \item Vérifier que les deux clips sont au moins en 1080p : la normalisation ne fait que réduire,
+        elle n'agrandit jamais.
+  \item \texttt{python demo.py REEL IA -{}-no-video} : verdict et CSV en quelques
         minutes.
   \item Lire d'abord le mouvement et le recouvrement, puis l'erreur à trois vues à mouvement égal,
         puis V3 et I1.
@@ -498,22 +905,24 @@ Paire B : $0{,}40/0{,}354=1{,}13$, l'IA reste au-dessus alors que le brut (0,80)
 C'est exactement ce que fait le facteur $e^c$ de la régression $\log y=a+b\log m+c[\text{IA}]$.
 
 \subsection*{Exercice 4 : test de signe}
-Sur 11 paires comparables : 8 IA plus haute, 1 plus basse, 2 sans écart. Calculer le $p$ bilatéral
-sur les paires tranchées. Que devient-il si deux paires partagent la même vidéo réelle et ne comptent
-qu'une fois ?
+Sur 12 paires comparables pour l'erreur à trois vues : 9 IA plus haute, 0 plus basse, 3 sans écart.
+Calculer le $p$ bilatéral sur les paires tranchées. Que devient-il si les deux paires \texttt{vid14}
+ne comptent qu'une fois ? Et si une seule paire avait été contraire ?
 
 \paragraph{Correction.}
-9 paires tranchées, 1 contraire : $P(K\le1)=(1+9)/2^9=0{,}0195$, $p=0{,}039$. Avec 8 scènes
-(7 contre 1) : $P(K\le1)=(1+8)/2^8=0{,}035$, $p=0{,}070$. La conclusion passe d'un seuil de 5\,\% à
-l'autre côté : le nombre de paires est la limite principale.
+9 paires tranchées, 0 contraire : $P(K=0)=1/2^9$, $p=2/512=0{,}004$. Avec 8 scènes :
+$p=2/256=0{,}008$. Avec une paire contraire (8 contre 1, comme \texttt{vid8} dans la première
+version) : $P(K\le1)=(1+9)/2^9$, $p=0{,}039$ ; par scène (7 contre 1), $p=0{,}070$. Une seule paire
+fait passer la conclusion d'un côté à l'autre du seuil de 5\,\% : le nombre de paires est la limite
+principale.
 
 \subsection*{Exercice 5 : pourquoi un bootstrap par blocs ?}
 Une mesure vaut presque la même chose sur 12 images consécutives. Que se passe-t-il si on rééchantillonne
 les images une par une ?
 
 \paragraph{Correction.}
-On fait comme si les 144 images étaient 144 tirages indépendants, alors qu'il y a en réalité environ
-$144/12=12$ informations indépendantes. L'intervalle serait environ $\sqrt{12}\approx3{,}5$ fois trop
+Pour un clip de 216 images, on fait comme si elles étaient 216 tirages indépendants, alors qu'il y a en
+réalité environ $216/12=18$ informations indépendantes. L'intervalle serait environ $\sqrt{12}\approx3{,}5$ fois trop
 étroit, et l'on déclarerait significatifs des écarts qui ne le sont pas.
 
 %=====================================================================================
@@ -534,10 +943,11 @@ $144/12=12$ informations indépendantes. L'intervalle serait environ $\sqrt{12}\
 
 \subsection{Chiffres clés}
 \begin{itemize}[leftmargin=*]
-  \item 15 paires, 13 scènes, 1080p ; 54 tests.
-  \item Mouvement IA plus faible : 10/15 (0,67).
-  \item Trois vues à mouvement égal : 8 plus haute, 1 plus basse, 2 sans écart, 4 non comparables.
-  \item I1 plus basse pour l'IA : 13/15.
+  \item 15 paires, 13 scènes, 1080p, vidéo entière moins 0,5 s à chaque bout ; 55 tests.
+  \item Mouvement IA plus faible : 10/15 (0,69) ; pente de l'erreur à trois vues positive : 13/15.
+  \item P1, trois vues à mouvement égal : 9 plus haute, 0 plus basse, 3 sans écart, 3 non comparables.
+  \item P2, V3 à mouvement égal : 8 plus haute, 0 plus basse, 3 sans écart.
+  \item P3, I1 plus basse pour l'IA : 14/15.
   \item Synthétique, croissance trois vues : 1,43 / 1,40 / 3,12 (net / flou / dérive).
   \item Bruit de RANSAC : $\pm0{,}06$ sur le rapport trois vues.
 \end{itemize}
@@ -553,7 +963,7 @@ $144/12=12$ informations indépendantes. L'intervalle serait environ $\sqrt{12}\
   \item Pourquoi la part de haute fréquence n'est-elle pas expliquée par le flou de bougé ?
   \item Quelle autre cause que la 3D peut augmenter l'erreur à trois vues ?
   \item Pourquoi la distance de Sampson a-t-elle été retirée des mesures ?
-  \item Pourquoi nos comptes sont-ils optimistes, et comment le corriger ?
+  \item Pourquoi parler de vérification cohérente et pas de confirmation indépendante ?
 \end{enumerate}
 
 \subsection*{Réponses}
@@ -568,8 +978,8 @@ $144/12=12$ informations indépendantes. L'intervalle serait environ $\sqrt{12}\
   \item Le réel bouge plus : le flou baisserait \emph{sa} part, pas celle de l'IA.
   \item La précision de localisation des points (netteté, texture, compression) : le rendu.
   \item Redondante avec l'erreur à trois vues (Spearman 0,89), mêmes points SIFT.
-  \item Les mesures sont choisies sur les paires qu'elles décrivent ; il faut de nouvelles paires
-        mesurées sans changer le choix.
+  \item Les prédictions viennent de la physique, mais les mesures ont été triées sur ces mêmes paires ;
+        il faut de nouvelles paires mesurées sans rien changer.
 \end{enumerate}
 
 \end{document}

@@ -1,4 +1,7 @@
-"""Demo (demo.py): per-frame measurements on a synthetic clip and drawing of the frames."""
+# Cours : Sessions 1-7 : tests de la démo
+"""we made this file to check the demo on a synthetic clip. the three-view test of the demo must give
+the same number as the v1 code, every measure must be finite, every chapter must be drawable, a
+portrait clip must fit the panel, and the timeline must cover the whole clip"""
 import copy
 
 import cv2
@@ -10,6 +13,7 @@ from src.geometry.synth_video import render_video
 from src.utils.config import load_config
 
 
+# the pipeline settings with small frame gaps, so that a short synthetic clip is enough
 def _cfg():
     cfg = copy.deepcopy(load_config("configs/pipeline.yaml"))
     cfg["demo"] = dict(load_config("configs/demo.yaml")["demo"], v1_gap=4, three_view_gap=3)
@@ -17,6 +21,7 @@ def _cfg():
     return cfg
 
 
+# the per-frame three-view test of the demo gives the same error as the v1 code
 def test_three_view_points_equals_pipeline_triplet():
     cfg = _cfg()
     frames = render_video(seed=3, n_frames=10)["frames"]
@@ -29,6 +34,7 @@ def test_three_view_points_equals_pipeline_triplet():
     assert len(ours["a3"]) == len(ours["proj"]) == ref["n_tracks"]
 
 
+# every measure is finite on a synthetic clip and every chapter can be drawn
 def test_measure_and_render_on_synthetic_clip():
     cfg = _cfg()
     grays = render_video(seed=1, n_frames=14)["frames"]
@@ -53,12 +59,14 @@ def test_measure_and_render_on_synthetic_clip():
         assert img.shape == (render.H, render.W, 3) and img.dtype == np.uint8
 
 
+# a portrait clip fits the panel with black bars on the sides
 def test_portrait_clip_is_letterboxed():
     panel, (s, ox, oy), (nw, nh) = render.fit_frame(np.zeros((1280, 720, 3), np.uint8))
     assert panel.shape == (render.PH, render.PW, 3)
     assert nh == render.PH and nw < render.PW and ox > 0 and oy == 0
 
 
+# with speed auto, the output video goes from the first to the last frame of the clip
 def test_timeline_auto_speed_covers_the_clip():
     import demo
     chapters = [dict(key="title", seconds=1.0), dict(key="v1", seconds=2.0)]

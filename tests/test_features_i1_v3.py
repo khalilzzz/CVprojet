@@ -1,4 +1,7 @@
-"""I1 (frequency) and V3 (temporal) on synthetic data with a known answer."""
+# Cours : Sessions 1-2 et 6 : tests de I1 et V3
+"""we made this file to check that I1 and V3 measure what we say they measure. white noise, like the
+noise of a camera sensor, has much more energy at high frequency than noise decoded from a coarser
+grid. a texture that boils from frame to frame raises V3, while a texture that only moves does not"""
 import cv2
 import numpy as np
 
@@ -8,8 +11,8 @@ from src.features import video_temporal as v3
 I1_CFG = dict(crop=128, median_ksize=3)
 
 
+# an image whose spectrum falls like 1/f, like a natural image
 def _natural(rng, n=160):
-    """Image with a 1/f amplitude spectrum, like a natural image."""
     f = i1.radial_frequency(n)
     spec = (rng.normal(size=(n, n)) + 1j * rng.normal(size=(n, n))) / np.maximum(f, 1.0 / n)
     img = np.real(np.fft.ifft2(np.fft.ifftshift(spec)))
@@ -17,6 +20,7 @@ def _natural(rng, n=160):
     return (40 + 170 * img + rng.normal(0, 2.0, img.shape)).clip(0, 255).astype(np.uint8)
 
 
+# for white noise, the share above f = 0.25 is the share of the spectrum area outside that circle
 def test_i1_white_noise_is_high_frequency():
     rng = np.random.default_rng(0)
     white = rng.normal(0, 1, (256, 256))
@@ -24,9 +28,9 @@ def test_i1_white_noise_is_high_frequency():
     assert abs(i1.hf_ratio(logp) - (1 - np.pi * 0.25 ** 2)) < 0.03   # share of the square outside f = 0.25
 
 
+# noise like a camera's against the same noise drawn on a grid twice coarser and enlarged, the way a
+# decoder does: the enlarged one has less high frequency
 def test_i1_smooth_noise_has_a_lower_high_frequency_share():
-    """Camera-like noise (independent per pixel) against the same noise decoded from a 2x
-    coarser grid (bilinear upsampling, like a latent decoder)."""
     rng = np.random.default_rng(1)
     camera = [(128 + rng.normal(0, 6.0, (160, 160))).clip(0, 255).astype(np.uint8) for _ in range(3)]
     decoded = [(128 + cv2.resize(rng.normal(0, 6.0, (80, 80)), (160, 160),
@@ -36,8 +40,8 @@ def test_i1_smooth_noise_has_a_lower_high_frequency_share():
     assert b["i1_hf_ratio"] < a["i1_hf_ratio"] - 0.1
 
 
+# a textured image moved by 1 pixel per frame, boil adds new fine texture at each frame
 def _shifted_clip(rng, n=6, boil=0.0):
-    """A textured image translated by 1 px per frame; `boil` adds fresh fine texture each frame."""
     base = cv2.GaussianBlur(rng.normal(128, 40, (140, 180)).astype(np.float32), (0, 0), 1.2)
     frames = []
     for k in range(n):
@@ -47,6 +51,7 @@ def _shifted_clip(rng, n=6, boil=0.0):
     return frames
 
 
+# a texture that boils gives a much larger v3 than a texture that only moves
 def test_v3_boiling_texture_raises_warp_residual():
     rng = np.random.default_rng(2)
     stable = v3.frames_features(_shifted_clip(rng), stride=1, max_pairs=10)

@@ -1,17 +1,15 @@
 # Cours : Session 1 (images, lecture vidéo) : extraction de l'image de départ pour la génération image-to-video
-"""Extract the first frame of real clips, to give it to an image-to-video generator.
-
-    python extract.py data/raw/videos/real/vid5real.mp4
+"""we use extract.py to build our pairs. to get a generated clip of the same scene as a real clip, we
+take the first frame of the real clip and give it to an image-to-video generator with a prompt that
+describes the camera motion. this script saves that first frame at full resolution, without any
+crop, as a lossless png in data/processed/first_frames/<video>_t<time>.png. the files in data/raw/
+are never modified. the generator resizes the image itself, and the demo later crops and resizes
+the real and the generated clip the same way.
+    python extract.py data/raw/videos/real/vid5.mp4
     python extract.py data/raw/videos/real/              # every video of the folder
-    python extract.py clip.mp4 --time 0.5                # frame at 0.5 s (fade-in, blur at 0 s)
-
-The frame is saved at full resolution, without crop, as a lossless PNG, in
-data/processed/first_frames/<video>_t<time>.png (data/raw/ is never modified). The
-generator resizes it itself; our pipeline later crops and downscales real and generated
-clips the same way.
-
-A warning is printed if the frame is very dark (fade-in) or blurry: then try --time 0.3.
-"""
+    python extract.py clip.mp4 --time 0.5                # the frame at 0.5 s, when the one at 0 s is dark or blurry
+it warns you when the frame is very dark, which happens with a fade-in, or when it is blurry. in that
+case try --time 0.3"""
 from __future__ import annotations
 
 import argparse
@@ -19,12 +17,12 @@ from pathlib import Path
 
 import cv2
 
-VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
-OUT = Path(__file__).resolve().parent / "data" / "processed" / "first_frames"
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}                 # files taken from a folder
+OUT = Path(__file__).resolve().parent / "data" / "processed" / "first_frames"   # default output folder
 
 
+# first frame whose time is at least time_s. it returns the image, its time in seconds and its index
 def frame_at(path: Path, time_s: float):
-    """First frame whose timestamp is >= time_s. Returns (BGR image, timestamp s, index)."""
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise IOError(f"cannot open {path}")
@@ -38,7 +36,7 @@ def frame_at(path: Path, time_s: float):
         if t <= 0 and i > 0:                      # container without timestamps
             t = i / fps
         img = frame
-        if t >= time_s - 0.5 / fps:
+        if t >= time_s - 0.5 / fps:              # reached the wanted time, with half a frame of margin
             break
         i += 1
     cap.release()
@@ -47,12 +45,12 @@ def frame_at(path: Path, time_s: float):
     return img, t, i
 
 
+# warnings about the frame: too dark, as in a fade-in, or blurry, from motion or bad focus
 def check(img) -> list[str]:
-    """Warnings: dark frame (fade-in) or blurry frame (motion blur, focus)."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     small = cv2.resize(gray, None, fx=720 / min(gray.shape), fy=720 / min(gray.shape),
                        interpolation=cv2.INTER_AREA) if min(gray.shape) > 720 else gray
-    sharp = cv2.Laplacian(small, cv2.CV_64F).var()
+    sharp = cv2.Laplacian(small, cv2.CV_64F).var()   # few edges = blurry
     out = []
     if gray.mean() < 25:
         out.append(f"very dark (mean grey {gray.mean():.0f}): fade-in?")
@@ -61,6 +59,7 @@ def check(img) -> list[str]:
     return out
 
 
+# reads the videos given on the command line, files or whole folders, and saves their first frame
 def main() -> None:
     ap = argparse.ArgumentParser(description="Extract the first frame of real clips (image-to-video input).")
     ap.add_argument("inputs", nargs="+", help="video files or folders")
@@ -84,7 +83,7 @@ def main() -> None:
             continue
         ext = ".jpg" if args.jpg else ".png"
         dst = out / f"{v.stem}_t{args.time:.2f}{ext}"
-        params = [cv2.IMWRITE_JPEG_QUALITY, 95] if args.jpg else [cv2.IMWRITE_PNG_COMPRESSION, 3]
+        params = [cv2.IMWRITE_JPEG_QUALITY, 95] if args.jpg else [cv2.IMWRITE_PNG_COMPRESSION, 3]   # png is lossless
         if not cv2.imwrite(str(dst), img, params):
             print(f"[skip] {v.name}: cannot write {dst}")
             continue

@@ -1,4 +1,7 @@
-"""Tests of the V1 pieces: frame reading, keypoint selection, matching, pair statistics."""
+# Cours : Sessions 3-4 : tests de la lecture des clips et de V1
+"""we made this file to check the pieces of V1: reading a clip with the right start, length and crop,
+spreading the sift points over a grid, matching with the ratio test and the mutual check, and the
+image motion"""
 import cv2
 import numpy as np
 
@@ -11,10 +14,9 @@ V1_CFG = dict(min_matches=16,
               fundamental=dict(normalization="course", threshold_px=1.5, p=0.99, max_iters=2000))
 
 
+# writes a small test video where each frame shows its own index as two grey levels, which are
+# still readable after jpeg compression
 def _write_video(path, n, fps, size=(96, 64)):
-    """Frame k shows its index in two flat halves: left = k // 16, right = k % 16, coded as
-    grey levels 16 * digit + 8. The step of 16 survives the JPEG quantization of every
-    OpenCV build (a step of 2 did not on Linux)."""
     w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, size)
     assert w.isOpened()
     half = size[0] // 2
@@ -26,14 +28,15 @@ def _write_video(path, n, fps, size=(96, 64)):
     w.release()
 
 
+# reads back the index written by _write_video
 def _index(frame):
-    """Inverse of _write_video, read away from the edges and the middle line (JPEG ringing)."""
     h, w = frame.shape[:2]
     left = float(frame[8:h - 8, 8:w // 2 - 8].mean())
     right = float(frame[8:h - 8, w // 2 + 8:w - 8].mean())
     return 16 * int(round((left - 8) / 16)) + int(round((right - 8) / 16))
 
 
+# read_clip drops the first 0.5 s and keeps 1 s, and the frames come in the right order
 def test_read_clip_skip_and_duration(tmp_path):
     p = tmp_path / "v.avi"
     _write_video(p, n=90, fps=30)
@@ -42,6 +45,15 @@ def test_read_clip_skip_and_duration(tmp_path):
     assert [_index(f) for f in frames] == list(range(15, 45))     # frames match their index
 
 
+# read_clip drops the first and the last 0.5 s when duration_s is empty
+def test_read_clip_skips_both_ends(tmp_path):
+    p = tmp_path / "v.avi"
+    _write_video(p, n=90, fps=30)
+    frames, _ = read_clip(p, dict(skip_s=0.5, skip_end_s=0.5, duration_s=None))
+    assert [_index(f) for f in frames] == list(range(15, 75))
+
+
+# read_clip removes the bottom 10 % of the frame
 def test_read_clip_crops_the_bottom(tmp_path):
     p = tmp_path / "v.avi"
     _write_video(p, n=10, fps=24, size=(200, 100))
@@ -49,6 +61,7 @@ def test_read_clip_crops_the_bottom(tmp_path):
     assert frames[0].shape[:2] == (90, 200)
 
 
+# the grid keeps points everywhere, while keeping only the strongest would put them all in one corner
 def test_select_on_grid_spreads_keypoints():
     rng = np.random.default_rng(0)
     # 5000 strong keypoints packed in one corner, 500 weak ones everywhere
@@ -63,6 +76,7 @@ def test_select_on_grid_spreads_keypoints():
     assert (by_response >= 5000).sum() == 0  # a pure top-response choice keeps none of them
 
 
+# matching finds the true pairs, and the ratio test rejects an ambiguous point
 def test_match_descriptors_mutual_and_ratio():
     rng = np.random.default_rng(1)
     a = rng.normal(size=(60, 128)).astype(np.float32)
@@ -71,12 +85,13 @@ def test_match_descriptors_mutual_and_ratio():
     m = match_descriptors(a, b, ratio=0.75, mutual=True)
     assert len(m) == 60
     assert np.all(perm[m[:, 1]] == m[:, 0])                       # every match is the true one
-    # an ambiguous descriptor (two equal candidates) is rejected by the ratio test
+    # a descriptor with two equal candidates is ambiguous, so the ratio test rejects it
     b2 = np.vstack([b, b[:1]])
     m2 = match_descriptors(a, b2, ratio=0.75, mutual=False)
     assert perm[0] not in m2[:, 0]
 
 
+# the mutual check rejects a match that is only nearest in one direction
 def test_match_descriptors_mutual_rejects_one_way_matches():
     a = np.zeros((3, 4), np.float32)
     a[0, 0], a[1, 0], a[2, 1] = 1.0, 1.2, 5.0
@@ -88,6 +103,7 @@ def test_match_descriptors_mutual_rejects_one_way_matches():
     assert both[:, 0].tolist() == [0]                             # only a0 is b0's nearest
 
 
+# on a synthetic pair, F is found and the image motion is the median displacement of the matches
 def test_pair_stats_finds_F_and_the_image_motion():
     rng = np.random.default_rng(2)
     sc = two_view_scene(rng, n=300, noise_px=0.3, outlier_ratio=0.1)
@@ -100,12 +116,14 @@ def test_pair_stats_finds_F_and_the_image_motion():
     assert np.isclose(shifted["median_flow_px"], 5.0 * np.sqrt(2)) and pair > 0
 
 
+# with fewer matches than min_matches, nothing is estimated
 def test_pair_stats_too_few_matches_is_invalid():
     x = np.random.default_rng(4).uniform(0, 100, size=(10, 2))
     row, F, mask = pair_stats(x, x + 1.0, (100, 100), video_rng(0, "a"), V1_CFG)
     assert not row["valid"] and F is None and not mask.any()
 
 
+# the random generator is the same for the same video and different between videos
 def test_video_rng_is_per_video_and_reproducible():
     a1, a2 = video_rng(0, "vid1").random(4), video_rng(0, "vid1").random(4)
     b = video_rng(0, "vid2").random(4)

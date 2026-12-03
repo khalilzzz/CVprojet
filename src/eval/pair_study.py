@@ -1,24 +1,18 @@
 # Cours : Sessions 1-7 (mouvement V1, trois vues, V3, I1) : étude des paires réel / généré
-"""Study of our real / generated pairs: which measure differs between a real clip and the
-generated clip of the same scene, and in which direction?
-
-No decision is taken here. For every pair and every measure:
-- the per-frame values of both clips come from the demo measures (src/demo/measure.py, cached
-  in results/demo/cache/): image motion, three-view reprojection error, V3 texture change,
-  I1 high-frequency share of the noise;
-- raw comparison: median over the frames, generated / real ratio of the medians, 95 % interval
-  by a moving-block bootstrap of the frames of each clip;
-- comparison at equal image motion (three views, V3, I1): the log-linear fit of
-  src/demo/verdict.py, with the share of frames in the common motion range.
-
-Then, per measure: in how many pairs is the generated clip higher, lower, or not different.
-
-    python -m src.eval.pair_study                 # pairs of configs/pair_study.yaml
-    python -m src.eval.pair_study --workers 8
-
-Output in results/pair_study/: per_pair.csv (one row per pair and measure), summary.csv,
-heatmap.png.
-"""
+"""we made this file to find out, over all our pairs at once, which measure differs between a real
+clip and the generated clip of the same scene, and in which direction. one pair says little, 15
+pairs start to show patterns, and this is where the numbers of the report come from. nothing is
+decided here, we only collect and count. for every pair and every measure, the value of each frame
+of both clips comes from the same code as the demo and the same cache. we compare the medians of
+the two clips and get a 95 % interval from a bootstrap that draws blocks of consecutive frames. for
+the three-view error, V3 and I1 we also compare at equal motion with the fit of
+src/demo/verdict.py, because the generated camera often moves less and the errors grow with the
+motion. then, for each measure, we count in how many pairs the generated clip is higher, lower, or
+not different.
+    python -m src.eval.pair_study                 # the pairs listed in configs/pair_study.yaml
+    python -m src.eval.pair_study --workers 4     # fewer processes on a laptop, to save memory
+it writes per_pair.csv with one row per pair and measure, summary.csv, and heatmap.png, the figure
+of the report, to results/pair_study/"""
 from __future__ import annotations
 
 import argparse
@@ -33,28 +27,32 @@ from src.data.normalize import PROCESSED, normalize_video
 from src.demo import measure, verdict
 from src.utils.config import REPO_ROOT, load_config
 
-# key, label, compared at equal motion too
+# the measures of the study: key, label, also compared at equal motion
 PER_FRAME = [
-    ("v1_motion", "V1 image motion (px)", False),
+    ("v1_motion", "image motion (px)", False),
     ("tv_err", "three-view reprojection error (px)", True),
-    ("v3_hf", "V3 texture change after flow (/ noise)", True),
-    ("i1_hf", "I1 high-frequency share of the noise", True),
+    ("v3_hf", "texture change after flow compensation", True),
+    ("i1_hf", "high-frequency share of the noise", True),
 ]
 LABELS = {k: lab for k, lab, _ in PER_FRAME}
 
 
 # ---------------------------------------------------------------- measures of one pair
+# normalizes and measures the two clips of a pair exactly like the demo, with the same cache. it
+# returns the two ids, the curve of every value for both clips and the size of their frames
 def pair_series(real: Path, fake: Path, cfg: dict, out_dir: Path, workers: int) -> tuple[list, list, list]:
-    """Indicator series of both clips (demo measures, cached)."""
     paths = [real, fake]
     ids = [p.stem for p in paths]
     if ids[0] == ids[1]:
         ids = [ids[0] + "_real", ids[1] + "_fake"]
     norm = [normalize_video(p, cfg["normalize"], out_dir=out_dir, name=i) for p, i in zip(paths, ids)]
-    colour, fps = zip(*[measure.read_clip(p, cfg["frames"]) for p in norm])
-    n = min(len(c) for c in colour)
-    grays = [[cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in c[:n]] for c in colour]
-    del colour
+    grays = []
+    for p in norm:                                                   # one clip at a time, so only one clip is in colour in memory
+        colour, _ = measure.read_clip(p, cfg["frames"])
+        grays.append([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in colour])
+        del colour
+    n = min(len(g) for g in grays)                                   # same length for both clips
+    grays = [g[:n] for g in grays]
     meas = measure.measure_clips([(i, p, g) for i, p, g in zip(ids, norm, grays)], cfg,
                                  workers=workers, log=lambda s: print(s, flush=True))
     series = [measure.indicator_series(meas[i]) for i in ids]
@@ -62,20 +60,22 @@ def pair_series(real: Path, fake: Path, cfg: dict, out_dir: Path, workers: int) 
 
 
 # ---------------------------------------------------------------- statistics
+# one bootstrap sample of x made of random blocks of `block` consecutive values
 def _block_draw(x: np.ndarray, block: int, rng: np.random.Generator) -> np.ndarray:
     block = min(block, len(x))
     starts = rng.integers(0, len(x) - block + 1, int(np.ceil(len(x) / block)))
     return np.concatenate([x[s:s + block] for s in starts])[:len(x)]
 
 
+# ratio of the medians of b and a, with a 95 % interval from a block bootstrap. a is the real clip
+# and b the generated one. each clip is resampled on its own, and the frames keep their order
+# inside a block
 def median_ratio(a: np.ndarray, b: np.ndarray, n_boot: int, block: int,
                  rng: np.random.Generator) -> dict:
-    """median(b) / median(a) with a 95 % moving-block bootstrap interval (frames of each clip
-    resampled separately; the order of the frames is kept inside a block)."""
     a, b = a[np.isfinite(a)], b[np.isfinite(b)]
     out = dict(real=np.nan, fake=np.nan, ratio=np.nan, lo=np.nan, hi=np.nan, n_real=len(a), n_fake=len(b))
     if min(len(a), len(b)) < max(block, 10):
-        return out
+        return out                                                   # too few measured frames
     ma, mb = np.median(a), np.median(b)
     out.update(real=float(ma), fake=float(mb))
     if ma <= 0 or mb <= 0:
@@ -86,20 +86,24 @@ def median_ratio(a: np.ndarray, b: np.ndarray, n_boot: int, block: int,
     return out
 
 
+# reads an interval: the generated clip is higher when it is above 1, lower when it is below 1,
+# and not different otherwise
 def call(lo: float, hi: float) -> str:
     if not (np.isfinite(lo) and np.isfinite(hi)):
         return ""
     return "fake_higher" if lo > 1 else "fake_lower" if hi < 1 else "same"
 
 
+# sign test: if real and generated clips were the same, how likely would a split at least as
+# uneven as k out of n be. it is a two-sided binomial test against one half
 def sign_test(k: int, n: int) -> float:
-    """Two-sided binomial test of k successes out of n against 1/2."""
     if n == 0:
         return np.nan
     tail = sum(math.comb(n, i) for i in range(0, min(k, n - k) + 1)) / 2 ** n
     return float(min(1.0, 2 * tail))
 
 
+# all the comparisons of one pair: one row per measure, raw ratio and ratio at equal motion
 def study_pair(ids, series, sc: dict, vcfg: dict, rng) -> list[dict]:
     sr, sf = series
     rows = []
@@ -108,12 +112,13 @@ def study_pair(ids, series, sc: dict, vcfg: dict, rng) -> list[dict]:
         row = dict(real_id=ids[0], fake_id=ids[1], key=key, **r, call=call(r["lo"], r["hi"]))
         if motion_dep:
             m = verdict.ratio_at_equal_motion(sr, sf, key, dict(vcfg, n_boot=int(sc["n_boot"])), rng)
-            row.update(ratio_eqm=m["ratio"], lo_eqm=m["lo"], hi_eqm=m["hi"], motion_overlap=m["overlap"],
+            row.update(ratio_eqm=m["ratio"], lo_eqm=m["lo"], hi_eqm=m["hi"], motion_overlap=m["overlap"],   # not comparable if the motions barely overlap
                        call_eqm=call(m["lo"], m["hi"]) if m["overlap"] >= vcfg["min_overlap"] else "not_comparable")
         rows.append(row)
     return rows
 
 
+# one row per measure: how many pairs higher, lower, not different, median ratio, sign test
 def summarize(d: pd.DataFrame) -> pd.DataFrame:
     out = []
     for key in [k for k, *_ in PER_FRAME]:
@@ -136,8 +141,10 @@ def summarize(d: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+# figure of the report: one column per pair and one row per measure, with the ratio generated / real,
+# red when the generated clip is higher, blue when it is lower, and a star when the 95 % interval
+# excludes 1
 def heatmap(d: pd.DataFrame, path: Path) -> None:
-    """log2 of the generated / real ratio per pair and measure; * = 95 % interval excludes 1."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -152,7 +159,7 @@ def heatmap(d: pd.DataFrame, path: Path) -> None:
         S[i, j] = "*" if r.get("call") in ("fake_higher", "fake_lower") else ""
     fig, ax = plt.subplots(figsize=(2.5 + 0.75 * len(pairs), 0.8 * len(keys) + 2.2))
     lim = np.nanmax(np.abs(M)) if np.isfinite(M).any() else 1
-    lim = min(max(lim, 0.5), 2.0)
+    lim = min(max(lim, 0.5), 2.0)                                    # colour scale between x0.25 and x4
     im = ax.imshow(M, cmap="RdBu_r", vmin=-lim, vmax=lim, aspect="auto")
     for i in range(M.shape[0]):
         for j in range(M.shape[1]):
@@ -167,6 +174,7 @@ def heatmap(d: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
+# measures every pair of the config, writes the csv files and the heatmap, prints the tables
 def main() -> None:
     ap = argparse.ArgumentParser(description="Which measures differ between real and generated clips of our pairs?")
     ap.add_argument("--config", default="configs/pair_study.yaml")
@@ -177,9 +185,6 @@ def main() -> None:
     cfg = load_config(dcfg["pipeline_config"])
     cfg["demo"] = dcfg["demo"]
     out_dir = PROCESSED
-    if int(sc["short_side"]) != int(cfg["normalize"]["short_side"]):
-        cfg["normalize"] = {**cfg["normalize"], "short_side": int(sc["short_side"])}
-        out_dir = PROCESSED.parent / f"videos_{sc['short_side']}"
     vcfg = dict(verdict.DEFAULTS, **(dcfg.get("verdict") or {}))
     workers = args.workers or int(cfg["demo"].get("workers", 6))
     rng = np.random.default_rng(sc.get("seed", 0))
@@ -192,7 +197,7 @@ def main() -> None:
         if not (real.exists() and fake.exists()):
             print(f"[study] missing {real.name if not real.exists() else fake.name}: pair skipped")
             continue
-        src_fps = [cv2.VideoCapture(str(p)).get(cv2.CAP_PROP_FPS) for p in (real, fake)]
+        src_fps = [cv2.VideoCapture(str(p)).get(cv2.CAP_PROP_FPS) for p in (real, fake)]   # fps of the original files
         ids, series, shapes = pair_series(real, fake, cfg, out_dir, workers)
         for r in study_pair(ids, series, sc, vcfg, rng):
             r.update(fps_real=round(src_fps[0], 2), fps_fake=round(src_fps[1], 2),
@@ -205,7 +210,7 @@ def main() -> None:
     s.to_csv(out / "summary.csv", index=False)
     heatmap(d, out / "heatmap.png")
 
-    pd.set_option("display.width", 250)
+    pd.set_option("display.width", 250)                              # tables in the terminal
     tag = d.call.map({"fake_higher": " +", "fake_lower": " -", "same": " ="}).fillna("")
     cell = d.ratio.map(lambda v: f"{v:.2f}" if np.isfinite(v) else "nan") + tag
     tab = d.assign(cell=cell).pivot(index="key", columns="fake_id", values="cell")

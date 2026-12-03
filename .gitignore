@@ -4,9 +4,6 @@ data/processed/*
 results/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
-!results/figures/
-results/figures/*
-!results/figures/.gitkeep
 
 # Media
 *.mp4
@@ -32,6 +29,7 @@ Thumbs.db
 # Course material (slides, lab code): kept locally, not published
 course/
 CLAUDE.md
+graphify-out/
 
 # LaTeX build files
 report/*.aux

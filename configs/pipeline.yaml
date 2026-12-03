@@ -4,14 +4,15 @@ seed: 0
 
 normalize:               # CLAUDE.md section 6, written to data/processed/videos/
   fps: 24
-  short_side: 720        # downscale only, never upscale (demo and study: --short-side 1080)
+  short_side: 1080       # every clip is brought to 1080p, only ever made smaller, never enlarged
   crf: 18                # H.264 quality, identical for every video
   preset: medium
 
 frames:                  # how the normalized clips are read
-  skip_s: 0.5            # drop the first 0.5 s (real first frame in image-to-video)
-  duration_s: 6.0        # keep at most 6 s after the skip
-  crop_bottom: 0.10      # same crop for every video (visible watermarks)
+  skip_s: 0.5            # drop the first 0.5 s, the generator was given the real first frame
+  skip_end_s: 0.5        # drop the last 0.5 s, the generator was given the real last frame
+  duration_s:            # empty, so the whole clip is kept
+  crop_bottom: 0.0       # our clips have no watermark, so nothing is cropped
   crop_top: 0.0
 
 v1:                      # image motion and three-view test (F for the figures)

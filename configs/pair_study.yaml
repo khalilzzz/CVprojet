@@ -1,8 +1,7 @@
 # Study of our real / generated pairs (python -m src.eval.pair_study).
-# Every pair goes through the per-frame measures of the demo (src/demo/measure.py), at 1080p.
+# Every pair goes through the per-frame measures of the demo (src/demo/measure.py).
 # The measures are cached in results/demo/cache/, shared with demo.py.
 demo_config: configs/demo.yaml
-short_side: 1080           # all clips of the study are 1080p; pixel values are comparable between pairs
 output: results/pair_study
 n_boot: 2000               # moving-block bootstrap of the frames, 95 % interval
 block: 12                  # frames per bootstrap block (0.5 s at 24 fps)

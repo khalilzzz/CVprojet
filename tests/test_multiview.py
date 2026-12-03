@@ -1,4 +1,7 @@
-"""Session 7 tools on synthetic data: triangulation, camera DLT, three-view error."""
+# Cours : Session 7 (SfM) : tests de la triangulation, du DLT de caméra et du test à trois vues
+"""we made this file to check the tools of the three-view test on synthetic cameras: the cameras
+built from F, the triangulation, the camera dlt and its ransac, and that the three-view error is
+small on a rigid scene but large when points slide along their epipolar lines"""
 import numpy as np
 import pytest
 
@@ -12,8 +15,9 @@ from src.geometry.synthetic import make_K, project, random_rotation
 W, H = 1280, 720
 
 
+# three cameras looking at random 3D points. with collinear, the centres are on one line, like a
+# camera walking straight ahead
 def _scene(rng, n=300, noise=0.0, collinear=True):
-    """Three cameras looking at random 3D points. collinear: centres on one line (forward walk)."""
     K = make_K(1000.0, W, H)
     X = np.column_stack([rng.uniform(-4, 4, n), rng.uniform(-2.5, 2.5, n), rng.uniform(6, 20, n)])
     poses = [(np.eye(3), np.zeros(3))]
@@ -26,11 +30,13 @@ def _scene(rng, n=300, noise=0.0, collinear=True):
     return X, xs, cams
 
 
+# F estimated from noise-free matches
 def _F(x1, x2):
     T = T_image_bounds(W, H)
     return normalized_eight_point(x1, x2, T, T)
 
 
+# the two cameras built from F must give back the same F
 def test_cameras_from_F_are_compatible_with_F():
     rng = np.random.default_rng(0)
     _, xs, _ = _scene(rng)
@@ -41,6 +47,7 @@ def test_cameras_from_F_are_compatible_with_F():
     assert np.median(reprojection_error(P2, X, xs[1])) < 1e-6
 
 
+# with the true cameras, triangulation finds the true 3D points
 def test_triangulate_recovers_points_with_true_cameras():
     rng = np.random.default_rng(1)
     Xgt, xs, cams = _scene(rng)
@@ -49,6 +56,7 @@ def test_triangulate_recovers_points_with_true_cameras():
     assert np.max(np.abs(X - Xgt)) < 1e-6
 
 
+# the camera dlt finds a camera that projects the points where they are seen
 def test_camera_dlt_recovers_projection():
     rng = np.random.default_rng(2)
     Xgt, xs, cams = _scene(rng, n=40)
@@ -59,6 +67,7 @@ def test_camera_dlt_recovers_projection():
         camera_dlt(Xh[:5], xs[2][:5])
 
 
+# ransac on the camera ignores wrong 3D-2D pairs
 def test_camera_ransac_rejects_outliers():
     rng = np.random.default_rng(3)
     Xgt, xs, _ = _scene(rng, n=200, noise=0.3)
@@ -71,6 +80,7 @@ def test_camera_ransac_rejects_outliers():
     assert mask[good].mean() > 0.95 and mask[bad].mean() < 0.05
 
 
+# on a rigid scene the three-view error stays at the noise level, even with aligned cameras
 @pytest.mark.parametrize("collinear", [True, False])
 def test_three_view_error_small_on_rigid_scene(collinear):
     rng = np.random.default_rng(4)
@@ -80,9 +90,8 @@ def test_three_view_error_small_on_rigid_scene(collinear):
     assert out["reproj3_med_px"] < 1.5 and out["reproj3_inlier_ratio"] > 0.8
 
 
+# points that slide along their epipolar line still fit F, only the three-view test sees them
 def test_three_view_error_sees_motion_along_epipolar_lines():
-    """Points that slide along their epipolar line in view 3 still satisfy F between
-    views 2 and 3, but they cannot be reprojected: only the three-view test sees them."""
     rng = np.random.default_rng(5)
     _, xs, _ = _scene(rng, noise=0.2)
     F12, F23 = _F(xs[0], xs[1]), _F(xs[1], xs[2])
