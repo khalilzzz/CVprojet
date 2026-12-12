@@ -5,9 +5,9 @@ for every frame t we compute four things:
 - V1, sessions 3 and 4: SIFT matches between frames t - 10 and t, F with our RANSAC and normalized
   8-point algorithm, and the image motion. the demo draws the matches and the epipolar lines
 - three views, session 7: points followed over t - 24, t - 12 and t, triangulated from the first
-  two frames, the camera of the third found by DLT in RANSAC, and the reprojection error. it uses
-  the same steps and the same random draws as video_epipolar.triplet_stats, but keeps the points so
-  that the demo can draw them
+  two frames, the camera of the third found by DLT in RANSAC, and the reprojection error. it calls
+  the same functions as video_epipolar.triplet_stats, and keeps the points so that the demo can
+  draw them
 - V3, session 6: the optical flow between t - 1 and t, and how much the fine texture changes once
   the motion is compensated
 - I1, sessions 1 and 2: the share of the noise energy at high frequency in frame t
@@ -28,9 +28,7 @@ import numpy as np
 from src.features import image_frequency as i1
 from src.features import video_epipolar as v1
 from src.features import video_temporal as v3
-from src.geometry.fundamental import estimate_F_ransac
-from src.geometry.multiview import (cameras_from_F, estimate_camera_ransac, project,
-                                    reprojection_error, triangulate)
+from src.geometry.multiview import three_view_error
 from src.utils.config import REPO_ROOT
 
 CODE_VERSION = "demo-2026-11-30a"           # part of the cache key, change it to force new measures
@@ -71,41 +69,24 @@ def read_clip(path: Path, frames_cfg: dict) -> tuple[list[np.ndarray], float]:
 
 
 # ---------------------------------------------------------------- three views, with the points
-# three-view test of session 7 on three frames, like video_epipolar.triplet_stats but keeping
-# the points so that the demo can draw them. f1, f2 and f3 hold the points and descriptors of the
-# three frames and c is the v1 config. it returns the followed points a1, a2 and a3, where the 3D
-# points land in frame 3, the errors and their median, or none when there are too few points
+# three-view test of session 7 on three frames, with the same functions as the pair study
+# (video_epipolar.follow_three_views and multiview.three_view_error), keeping the points so that the
+# demo can draw them. f1, f2 and f3 hold the points and descriptors of the three frames and c is
+# the v1 config. it returns the followed points a1, a2 and a3, where the 3D points land in frame 3,
+# the errors and their median, or none when there are too few points
 def three_view_points(f1, f2, f3, shape, rng: np.random.Generator, c: dict) -> dict | None:
-    m = c["matching"]
-    (p1, d1), (p2, d2), (p3, d3) = f1, f2, f3
-    m12 = v1.match_descriptors(d1, d2, m["ratio"], m.get("mutual", True))
-    m23 = v1.match_descriptors(d2, d3, m["ratio"], m.get("mutual", True))
-    if len(m12) < c["min_matches"] or len(m23) < c["min_matches"]:
+    tracks = v1.follow_three_views(f1, f2, f3, shape, rng, c)
+    if tracks is None:
         return None
-    fc = c["fundamental"]
-    x1, x2 = p1[m12[:, 0]], p2[m12[:, 1]]
-    F, mask, _ = estimate_F_ransac(x1, x2, rng, img_shapes=(shape, shape),
-                                   normalization=fc["normalization"], threshold_px=fc["threshold_px"],
-                                   p=fc["p"], max_iters=fc["max_iters"])
-    if F is None:
-        return None
-    to3 = dict(zip(m23[:, 0].tolist(), m23[:, 1].tolist()))                 # point of frame 2 -> point of frame 3
-    keep = [j for j in np.flatnonzero(mask) if int(m12[j, 1]) in to3]       # fit F and seen in the three frames
-    if len(keep) < 12:
-        return None
-    a1, a2 = x1[keep], x2[keep]
-    a3 = p3[[to3[int(m12[j, 1])] for j in keep]]
-    P1, P2 = cameras_from_F(F)                                              # two cameras from F
-    X = triangulate(P1, P2, a1, a2)                                         # 3D points from frames 1 and 2
+    F, a1, a2, a3 = tracks
     tv = c["three_view"]
-    M, inl, _ = estimate_camera_ransac(X, a3, rng, threshold_px=tv["threshold_px"],
-                                       max_iters=tv["max_iters"])           # camera of frame 3
-    if M is None or inl.sum() < 6:
+    out = three_view_error(F, a1, a2, a3, rng, threshold_px=tv["threshold_px"],
+                           max_iters=tv["max_iters"])
+    if out is None:
         return None
-    err = reprojection_error(M, X, a3)                                      # the measure, in pixels
     return dict(a1=a1.astype(np.float32), a2=a2.astype(np.float32), a3=a3.astype(np.float32),
-                proj=project(M, X).astype(np.float32), err=err.astype(np.float32), inliers=inl,
-                err_med=float(np.median(err)))
+                proj=out["proj"].astype(np.float32), err=out["err"].astype(np.float32),
+                inliers=out["inliers"], err_med=out["reproj3_med_px"])
 
 
 # ---------------------------------------------------------------- one chunk of frames

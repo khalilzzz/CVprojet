@@ -1,4 +1,3 @@
-# Cours : Sessions 1-7 : démo côte à côte (vidéo réelle / vidéo générée), méthodes du cours appliquées image par image
 """we made this file to show everything the project does on one pair of videos, a real clip and a
 generated clip of the same scene. it is the command to run to test the project:
     python demo.py data/raw/videos/real/vid6.mp4 data/raw/videos/fake/vid6fake.mp4

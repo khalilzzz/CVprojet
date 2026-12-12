@@ -96,7 +96,9 @@ def estimate_camera_ransac(X: np.ndarray, x: np.ndarray, rng: np.random.Generato
 # the whole three-view test: triangulate from frames 1 and 2, estimate the camera of frame 3,
 # measure the reprojection error in frame 3
 # x1, x2 and x3 are the positions of the same points in the three frames, and x1, x2 fit F12
-# returns none when there are too few points or the third camera cannot be found
+# returns none when there are too few points or the third camera cannot be found. besides the
+# numbers, it returns for every point where it lands in frame 3 (proj), its error (err) and
+# whether ransac kept it for the camera (inliers), which the demo draws
 def three_view_error(F12: np.ndarray, x1: np.ndarray, x2: np.ndarray, x3: np.ndarray,
                      rng: np.random.Generator, threshold_px: float = 2.0,
                      max_iters: int = 1000) -> dict | None:
@@ -112,4 +114,5 @@ def three_view_error(F12: np.ndarray, x1: np.ndarray, x2: np.ndarray, x3: np.nda
     return dict(n_tracks=int(len(x1)), reproj3_med_px=float(np.median(e3)),
                 reproj3_q90_px=float(np.quantile(e3, 0.9)),
                 reproj3_inlier_ratio=float(mask.mean()),
-                reproj12_med_px=float(np.median(e12)))
+                reproj12_med_px=float(np.median(e12)),
+                proj=project(M, X), err=e3, inliers=mask)

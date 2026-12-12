@@ -28,7 +28,7 @@ Python 3.10 or newer (tested with 3.13 on Windows 11 and Linux).
 
 ```bash
 python -m pip install -r requirements.txt
-python -m pytest -q          # 55 tests on synthetic data, about 1 minute, no video needed
+python -m pytest -q          # 57 tests on synthetic data, about 1 minute, no video needed
 ```
 
 `ffmpeg` is not needed separately: `imageio-ffmpeg` brings its own binary.

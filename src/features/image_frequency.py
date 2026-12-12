@@ -7,7 +7,7 @@ latent grid with upsampling layers, so its grain is smoother and has less energy
 for each frame we keep only the noise by removing a 3x3 median filtered copy of the frame, we take
 the power spectrum of this noise on the central square with a Hann window, and i1_hf_ratio is the
 share of that power above 0.25 cycles per pixel. the finest possible frequency is 0.5. on our 15
-pairs this share is lower in the generated clip in 13 pairs"""
+pairs this share is lower in the generated clip in 14 pairs"""
 from __future__ import annotations
 
 import cv2

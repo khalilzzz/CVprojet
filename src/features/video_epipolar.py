@@ -118,19 +118,18 @@ def pair_stats(x: np.ndarray, xp: np.ndarray, shape, rng, cfg: dict):
 
 
 # ---------------------------------------------------------------- three frames
-# three-view test on frames i, i + k and i + 2k, the maths are in src/geometry/multiview.py
-# points are followed over the three frames through their keypoint in the middle frame, F of the
-# first two frames comes from our ransac, the points that fit it are triangulated, the third
-# camera is estimated and the reprojection error is measured
-# returns a dict of numbers, or none when there are too few points
-def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
-    m = cfg["matching"]
-    (p1, d1), (p2, d2), (p3, d3) = feats[i], feats[i + k], feats[i + 2 * k]
+# follows points over three frames. f1, f2 and f3 hold the points and descriptors of the frames and
+# c is the v1 config. we match frames 1-2 and 2-3, estimate F of frames 1-2 with our ransac, and keep
+# the matches that fit F and whose point in frame 2 also has a match in frame 3. it returns F and the
+# positions a1, a2, a3 of the followed points, or none when there are fewer than 12 of them
+def follow_three_views(f1, f2, f3, shape, rng, c: dict):
+    m = c["matching"]
+    (p1, d1), (p2, d2), (p3, d3) = f1, f2, f3
     m12 = match_descriptors(d1, d2, m["ratio"], m.get("mutual", True))
     m23 = match_descriptors(d2, d3, m["ratio"], m.get("mutual", True))
-    if len(m12) < cfg["min_matches"] or len(m23) < cfg["min_matches"]:
+    if len(m12) < c["min_matches"] or len(m23) < c["min_matches"]:
         return None
-    fc = cfg["fundamental"]
+    fc = c["fundamental"]
     x1, x2 = p1[m12[:, 0]], p2[m12[:, 1]]
     F, mask, _ = estimate_F_ransac(x1, x2, rng, img_shapes=(shape, shape),
                                    normalization=fc["normalization"],
@@ -142,8 +141,18 @@ def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
     keep = [j for j in np.flatnonzero(mask) if int(m12[j, 1]) in to3]   # fit F and are also seen in frame 3
     if len(keep) < 12:
         return None
-    a1, a2 = x1[keep], x2[keep]
     a3 = p3[[to3[int(m12[j, 1])] for j in keep]]
+    return F, x1[keep], x2[keep], a3
+
+
+# three-view test on frames i, i + k and i + 2k, the maths are in src/geometry/multiview.py
+# the followed points are triangulated from the first two frames, the third camera is estimated
+# and the reprojection error is measured. returns a dict of numbers, or none when it fails
+def triplet_stats(feats, i: int, k: int, shape, rng, cfg: dict) -> dict | None:
+    tracks = follow_three_views(feats[i], feats[i + k], feats[i + 2 * k], shape, rng, cfg)
+    if tracks is None:
+        return None
+    F, a1, a2, a3 = tracks
     tv = cfg["three_view"]
     out = three_view_error(F, a1, a2, a3, rng, threshold_px=tv["threshold_px"],
                            max_iters=tv["max_iters"])

@@ -1,10 +1,9 @@
-# Cours : Session 1 (images, lecture vidéo) : extraction de l'image de départ pour la génération image-to-video
 """we use extract.py to build our pairs. to get a generated clip of the same scene as a real clip, we
 take the first frame of the real clip and give it to an image-to-video generator with a prompt that
 describes the camera motion. this script saves that first frame at full resolution, without any
 crop, as a lossless png in data/processed/first_frames/<video>_t<time>.png. the files in data/raw/
-are never modified. the generator resizes the image itself, and the demo later crops and resizes
-the real and the generated clip the same way.
+are never modified. the generator resizes the image itself, and the demo later re-encodes the real
+and the generated clip the same way (src/data/normalize.py).
     python extract.py data/raw/videos/real/vid5.mp4
     python extract.py data/raw/videos/real/              # every video of the folder
     python extract.py clip.mp4 --time 0.5                # the frame at 0.5 s, when the one at 0 s is dark or blurry
