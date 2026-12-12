@@ -1,86 +1,99 @@
 \contentsline {section}{\numberline {1}Introduction}{3}{section.1}%
-\contentsline {paragraph}{Prediction 1: a rigid scene seen by three cameras.}{3}{section*.2}%
-\contentsline {paragraph}{Prediction 2: the texture does not change once the motion is compensated.}{3}{section*.3}%
-\contentsline {paragraph}{Prediction 3: the noise of a sensor is white.}{3}{section*.4}%
-\contentsline {paragraph}{A rule before any comparison: equal motion.}{3}{section*.5}%
-\contentsline {paragraph}{Contributions.}{3}{section*.6}%
+\contentsline {paragraph}{Prediction 1: one rigid scene seen by three cameras.}{3}{section*.2}%
+\contentsline {paragraph}{Prediction 2: once the motion is compensated, the texture stays the same.}{3}{section*.3}%
+\contentsline {paragraph}{Prediction 3: sensor noise is white.}{3}{section*.4}%
+\contentsline {paragraph}{Comparing at equal motion.}{3}{section*.5}%
+\contentsline {paragraph}{What we did.}{3}{section*.6}%
 \contentsline {section}{\numberline {2}Related work}{4}{section.2}%
 \contentsline {paragraph}{Frequency traces.}{4}{section*.7}%
 \contentsline {paragraph}{Multi-view geometry.}{4}{section*.8}%
 \contentsline {paragraph}{Learned detectors.}{4}{section*.9}%
-\contentsline {section}{\numberline {3}From a classifier on a public benchmark to predictions on our own pairs}{4}{section.3}%
+\contentsline {section}{\numberline {3}How the project evolved}{4}{section.3}%
 \contentsline {subsection}{\numberline {3.1}The initial plan}{4}{subsection.3.1}%
-\contentsline {subsection}{\numberline {3.2}The candidate measures}{4}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.2}The candidate measures}{5}{subsection.3.2}%
 \contentsline {paragraph}{Two views (Sessions 3 and 4).}{5}{section*.10}%
 \contentsline {paragraph}{Three views (Session 7).}{5}{section*.11}%
 \contentsline {paragraph}{Vanishing points (Sessions 1--4).}{5}{section*.12}%
 \contentsline {paragraph}{Temporal coherence (Sessions 3 and 6).}{5}{section*.13}%
-\contentsline {paragraph}{Frequency (Sessions 1--2).}{5}{section*.14}%
+\contentsline {paragraph}{Frequency (Sessions 1--2).}{6}{section*.14}%
 \contentsline {paragraph}{Outside the course.}{6}{section*.15}%
 \contentsline {subsection}{\numberline {3.3}Looking for a dataset}{6}{subsection.3.3}%
 \contentsline {subsection}{\numberline {3.4}What ViF-Bench showed}{6}{subsection.3.4}%
-\contentsline {subsection}{\numberline {3.5}Which measures we kept}{6}{subsection.3.5}%
-\contentsline {section}{\numberline {4}Data and protocol}{7}{section.4}%
-\contentsline {paragraph}{Pairs.}{7}{section*.16}%
-\contentsline {paragraph}{Normalization.}{7}{section*.17}%
-\contentsline {paragraph}{Frames.}{7}{section*.18}%
-\contentsline {section}{\numberline {5}Methods}{7}{section.5}%
-\contentsline {subsection}{\numberline {5.1}Overview: four values per frame}{7}{subsection.5.1}%
-\contentsline {subsection}{\numberline {5.2}The camera model}{8}{subsection.5.2}%
-\contentsline {subsection}{\numberline {5.3}Keypoints and matching (Session 3)}{8}{subsection.5.3}%
-\contentsline {paragraph}{Detection.}{8}{section*.20}%
-\contentsline {paragraph}{Description.}{8}{section*.21}%
-\contentsline {paragraph}{Matching.}{8}{section*.22}%
-\contentsline {subsection}{\numberline {5.4}Measure 0: the image motion}{9}{subsection.5.4}%
-\contentsline {paragraph}{Definition.}{9}{section*.23}%
-\contentsline {paragraph}{What it is and what it is not.}{9}{section*.24}%
-\contentsline {subsection}{\numberline {5.5}RANSAC (Session 3)}{9}{subsection.5.5}%
-\contentsline {subsection}{\numberline {5.6}Two views: the fundamental matrix (Sessions 3 and 4)}{9}{subsection.5.6}%
-\contentsline {paragraph}{Epipolar geometry.}{9}{section*.25}%
-\contentsline {paragraph}{Normalized 8-point algorithm.}{10}{section*.26}%
-\contentsline {paragraph}{Sampson distance.}{10}{section*.27}%
-\contentsline {paragraph}{What we use $F$ for.}{10}{section*.28}%
-\contentsline {subsection}{\numberline {5.7}Measure 1: the three-view reprojection error (Session 7)}{10}{subsection.5.7}%
-\contentsline {paragraph}{Step 1: tracks.}{10}{section*.30}%
-\contentsline {paragraph}{Step 2: two cameras from $F_{12}$.}{10}{section*.31}%
-\contentsline {paragraph}{Step 3: triangulation.}{11}{section*.32}%
-\contentsline {paragraph}{Step 4: the camera of view 3 by DLT.}{11}{section*.33}%
-\contentsline {paragraph}{Step 5: the measure.}{11}{section*.34}%
-\contentsline {paragraph}{Why it is a real test.}{12}{section*.35}%
-\contentsline {paragraph}{Why not the epipolar transfer.}{12}{section*.36}%
-\contentsline {paragraph}{What it also measures.}{12}{section*.37}%
-\contentsline {subsection}{\numberline {5.8}Measure 2: texture change after flow compensation (Sessions 3 and 6)}{12}{subsection.5.8}%
-\contentsline {paragraph}{Step 1: optical flow.}{12}{section*.38}%
-\contentsline {paragraph}{Step 2: forward-backward check.}{12}{section*.39}%
-\contentsline {paragraph}{Step 3: fine texture only.}{12}{section*.40}%
-\contentsline {paragraph}{Step 4: warp and compare.}{12}{section*.41}%
-\contentsline {paragraph}{Step 5: normalize.}{13}{section*.42}%
-\contentsline {subsection}{\numberline {5.9}Measure 3: high-frequency share of the noise (Sessions 1 and 2)}{13}{subsection.5.9}%
-\contentsline {paragraph}{Step 1: isolate the noise.}{13}{section*.43}%
-\contentsline {paragraph}{Step 2: go to frequencies.}{13}{section*.44}%
-\contentsline {paragraph}{Step 3: the measure.}{13}{section*.45}%
-\contentsline {subsection}{\numberline {5.10}Comparing two clips}{13}{subsection.5.10}%
-\contentsline {paragraph}{Raw ratio.}{13}{section*.46}%
-\contentsline {paragraph}{At equal motion.}{14}{section*.47}%
-\contentsline {paragraph}{Across pairs.}{14}{section*.48}%
-\contentsline {subsection}{\numberline {5.11}Implementation and tests}{14}{subsection.5.11}%
-\contentsline {section}{\numberline {6}Checking the instruments on synthetic data}{14}{section.6}%
-\contentsline {paragraph}{Geometry core.}{14}{section*.49}%
-\contentsline {paragraph}{Prediction 1: geometry against rendering.}{15}{section*.51}%
-\contentsline {paragraph}{Prediction 2: texture change.}{15}{section*.52}%
-\contentsline {paragraph}{Prediction 3: high-frequency share.}{15}{section*.53}%
-\contentsline {section}{\numberline {7}Checking the predictions on 15 pairs}{15}{section.7}%
-\contentsline {paragraph}{The rule of equal motion is needed.}{15}{section*.56}%
-\contentsline {paragraph}{Prediction 1 holds: the three-view error is higher in the generated clip.}{16}{section*.57}%
-\contentsline {paragraph}{Prediction 2 holds: more texture change after compensation.}{16}{section*.58}%
-\contentsline {paragraph}{Prediction 3 holds: less energy at high frequency in the generated noise.}{16}{section*.59}%
-\contentsline {paragraph}{Pairs.}{16}{section*.60}%
-\contentsline {section}{\numberline {8}Demo}{16}{section.8}%
-\contentsline {paragraph}{Decision of the three rules, at every frame.}{16}{section*.61}%
-\contentsline {paragraph}{On the 15 pairs.}{17}{section*.62}%
-\contentsline {section}{\numberline {9}Discussion and limits}{17}{section.9}%
-\contentsline {paragraph}{Geometry or rendering?}{17}{section*.64}%
-\contentsline {paragraph}{How the measures were chosen.}{17}{section*.65}%
-\contentsline {paragraph}{Fragile pairs.}{18}{section*.66}%
-\contentsline {paragraph}{Few pairs and confounders.}{18}{section*.67}%
-\contentsline {section}{\numberline {10}Conclusion}{18}{section.10}%
+\contentsline {subsection}{\numberline {3.5}Which measures we kept}{7}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Why the other measures were noisy}{7}{subsection.3.6}%
+\contentsline {paragraph}{Sampson distance.}{7}{section*.17}%
+\contentsline {paragraph}{Inlier share of $F$.}{7}{section*.18}%
+\contentsline {paragraph}{Vanishing points.}{8}{section*.19}%
+\contentsline {paragraph}{Periodic peaks of the noise spectrum.}{8}{section*.20}%
+\contentsline {paragraph}{Change of still pixels.}{8}{section*.21}%
+\contentsline {paragraph}{Growth of the three-view error.}{9}{section*.22}%
+\contentsline {paragraph}{Rigid flow with a learned depth and rank test.}{9}{section*.23}%
+\contentsline {section}{\numberline {4}Data and protocol}{9}{section.4}%
+\contentsline {paragraph}{Pairs.}{9}{section*.24}%
+\contentsline {paragraph}{Normalization.}{9}{section*.25}%
+\contentsline {paragraph}{Frames.}{9}{section*.26}%
+\contentsline {section}{\numberline {5}Methods}{9}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Overview: four values per frame}{9}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}The camera model}{10}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Keypoints and matching (Session 3)}{10}{subsection.5.3}%
+\contentsline {paragraph}{Detection.}{10}{section*.28}%
+\contentsline {paragraph}{Description.}{10}{section*.29}%
+\contentsline {paragraph}{Matching.}{11}{section*.30}%
+\contentsline {subsection}{\numberline {5.4}Measure 0: the image motion}{11}{subsection.5.4}%
+\contentsline {paragraph}{Definition.}{11}{section*.31}%
+\contentsline {paragraph}{How to read it.}{11}{section*.32}%
+\contentsline {subsection}{\numberline {5.5}RANSAC (Session 3)}{11}{subsection.5.5}%
+\contentsline {subsection}{\numberline {5.6}Two views: the fundamental matrix (Sessions 3 and 4)}{12}{subsection.5.6}%
+\contentsline {paragraph}{Epipolar geometry.}{12}{section*.33}%
+\contentsline {paragraph}{Normalized 8-point algorithm.}{12}{section*.34}%
+\contentsline {paragraph}{Sampson distance.}{12}{section*.35}%
+\contentsline {paragraph}{What we use $F$ for.}{12}{section*.36}%
+\contentsline {subsection}{\numberline {5.7}Measure 1: the three-view reprojection error (Session 7)}{12}{subsection.5.7}%
+\contentsline {paragraph}{Step 1: tracks.}{13}{section*.38}%
+\contentsline {paragraph}{Step 2: two cameras from $F_{12}$.}{13}{section*.39}%
+\contentsline {paragraph}{Step 3: triangulation.}{13}{section*.40}%
+\contentsline {paragraph}{Step 4: the camera of view 3 by DLT.}{13}{section*.41}%
+\contentsline {paragraph}{Step 5: the measure.}{14}{section*.42}%
+\contentsline {paragraph}{Why this is a real test.}{14}{section*.43}%
+\contentsline {paragraph}{What sets the value for a real clip.}{14}{section*.44}%
+\contentsline {paragraph}{Why 12 frames between the views.}{14}{section*.45}%
+\contentsline {paragraph}{Why not the epipolar transfer.}{14}{section*.46}%
+\contentsline {paragraph}{What else it measures.}{14}{section*.47}%
+\contentsline {subsection}{\numberline {5.8}Measure 2: texture change after flow compensation (Sessions 3 and 6)}{14}{subsection.5.8}%
+\contentsline {paragraph}{Step 1: optical flow.}{15}{section*.48}%
+\contentsline {paragraph}{Step 2: forward-backward check.}{15}{section*.49}%
+\contentsline {paragraph}{Step 3: fine texture only.}{15}{section*.50}%
+\contentsline {paragraph}{Step 4: warp and compare.}{15}{section*.51}%
+\contentsline {paragraph}{Step 5: normalize.}{15}{section*.52}%
+\contentsline {paragraph}{What sets the value for a real clip.}{15}{section*.53}%
+\contentsline {subsection}{\numberline {5.9}Measure 3: high-frequency share of the noise (Sessions 1 and 2)}{15}{subsection.5.9}%
+\contentsline {paragraph}{Step 1: isolate the noise.}{15}{section*.54}%
+\contentsline {paragraph}{Step 2: go to frequencies.}{16}{section*.55}%
+\contentsline {paragraph}{Step 3: the measure.}{16}{section*.56}%
+\contentsline {paragraph}{Why a generator gives a lower value.}{16}{section*.57}%
+\contentsline {paragraph}{What sets the value for a real clip.}{16}{section*.58}%
+\contentsline {subsection}{\numberline {5.10}Comparing two clips}{16}{subsection.5.10}%
+\contentsline {paragraph}{Raw ratio.}{16}{section*.59}%
+\contentsline {paragraph}{At equal motion.}{16}{section*.60}%
+\contentsline {paragraph}{Across pairs.}{17}{section*.61}%
+\contentsline {subsection}{\numberline {5.11}Implementation and tests}{17}{subsection.5.11}%
+\contentsline {section}{\numberline {6}Checking the measures on synthetic data}{17}{section.6}%
+\contentsline {paragraph}{Geometry core.}{17}{section*.62}%
+\contentsline {paragraph}{Prediction 1: geometry against rendering.}{17}{section*.64}%
+\contentsline {paragraph}{Prediction 2: texture change.}{18}{section*.65}%
+\contentsline {paragraph}{Prediction 3: high-frequency share.}{18}{section*.66}%
+\contentsline {section}{\numberline {7}Checking the predictions on 15 pairs}{18}{section.7}%
+\contentsline {paragraph}{Comparing at equal motion is necessary.}{18}{section*.69}%
+\contentsline {paragraph}{Prediction 1: the three-view error is higher in the generated clip.}{19}{section*.70}%
+\contentsline {paragraph}{Prediction 2: the texture changes more after compensation.}{19}{section*.71}%
+\contentsline {paragraph}{Prediction 3: the generated noise has less energy at high frequency.}{19}{section*.72}%
+\contentsline {paragraph}{Some pairs.}{19}{section*.73}%
+\contentsline {section}{\numberline {8}Demo}{19}{section.8}%
+\contentsline {paragraph}{Decision of the three rules, at every frame.}{19}{section*.74}%
+\contentsline {paragraph}{On the 15 pairs.}{20}{section*.75}%
+\contentsline {section}{\numberline {9}Discussion and limits}{20}{section.9}%
+\contentsline {paragraph}{Geometry or rendering?}{20}{section*.77}%
+\contentsline {paragraph}{How the measures were chosen.}{20}{section*.78}%
+\contentsline {paragraph}{Fragile pairs.}{21}{section*.79}%
+\contentsline {paragraph}{Few pairs and confounders.}{21}{section*.80}%
+\contentsline {section}{\numberline {10}Conclusion}{21}{section.10}%
