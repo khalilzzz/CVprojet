@@ -4,7 +4,7 @@ pipeline_config: configs/pipeline.yaml
 
 demo:
   v1_gap: 10             # V1: SIFT matches between frames t - 10 and t (a gap of the pipeline)
-  three_view_gap: 12     # Session 7 test on frames t - 24, t - 12, t (a gap of the pipeline)
+  three_view_gap: 12     # three-view test on frames t - 24, t - 12, t (a gap of the pipeline)
   max_drawn_matches: 350 # at most this many matches drawn per frame (all are used in the values)
   n_epipolar_lines: 6
   error_magnify: 20      # three-view reprojection errors are drawn 20 times longer
@@ -21,10 +21,10 @@ verdict:                 # decision of the three rules, live and final (src/demo
   n_boot: 1000           # moving-block bootstrap of the frames, 95 % interval
   block: 12              # frames per bootstrap block (0.5 s)
 
-chapters:                # seconds of the output video; about 20 s in all
-  - {key: title, seconds: 1.5}
-  - {key: v1, seconds: 4.0}
-  - {key: tv, seconds: 4.0}
-  - {key: v3, seconds: 3.5}
-  - {key: i1, seconds: 3.5}
-  - {key: summary, seconds: 3.5}
+chapters:                # seconds of the output video; 15 s in all
+  - {key: title, seconds: 1.0}
+  - {key: v1, seconds: 3.0}
+  - {key: tv, seconds: 3.0}
+  - {key: v3, seconds: 2.5}
+  - {key: i1, seconds: 2.5}
+  - {key: summary, seconds: 3.0}

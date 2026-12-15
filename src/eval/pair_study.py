@@ -1,4 +1,3 @@
-# Cours : Sessions 1-7 (mouvement V1, trois vues, V3, I1) : étude des paires réel / généré
 """we made this file to find out, over all our pairs at once, which measure differs between a real
 clip and the generated clip of the same scene, and in which direction. one pair says little, 15
 pairs start to show patterns, and this is where the numbers of the report come from. nothing is

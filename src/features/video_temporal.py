@@ -1,4 +1,3 @@
-# Cours : Session 6 (Dense Matching) et Session 3 (Warping) : V3, cohérence temporelle par flot optique
 """we made this file for the measure V3. it checks whether the fine texture of a clip stays stable
 from one frame to the next. in a camera video, if we move frame t+1 back onto frame t with the
 optical flow, which tells how each pixel moved, the two frames match up to the sensor noise, except

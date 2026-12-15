@@ -1,16 +1,15 @@
-# Cours : Sessions 1-7 : mesures image par image pour la démo (V1 mouvement et droites épipolaires, test à trois vues, V3 flot, I1 spectre)
 """we made this file to measure a clip frame by frame. it is the heart of the project: the demo draws
 what it measures, and the pair study compares the numbers of a real and a generated clip.
 for every frame t we compute four things:
-- V1, sessions 3 and 4: SIFT matches between frames t - 10 and t, F with our RANSAC and normalized
+- V1: SIFT matches between frames t - 10 and t, F with our RANSAC and normalized
   8-point algorithm, and the image motion. the demo draws the matches and the epipolar lines
-- three views, session 7: points followed over t - 24, t - 12 and t, triangulated from the first
+- three views: points followed over t - 24, t - 12 and t, triangulated from the first
   two frames, the camera of the third found by DLT in RANSAC, and the reprojection error. it calls
   the same functions as video_epipolar.triplet_stats, and keeps the points so that the demo can
   draw them
-- V3, session 6: the optical flow between t - 1 and t, and how much the fine texture changes once
+- V3: the optical flow between t - 1 and t, and how much the fine texture changes once
   the motion is compensated
-- I1, sessions 1 and 2: the share of the noise energy at high frequency in frame t
+- I1: the share of the noise energy at high frequency in frame t
 the slow part is SIFT, RANSAC and the flow, about 1 s per frame at 1080p. it runs on several
 processes and the result is saved in results/demo/cache/, so a clip is never measured twice"""
 from __future__ import annotations
@@ -69,7 +68,7 @@ def read_clip(path: Path, frames_cfg: dict) -> tuple[list[np.ndarray], float]:
 
 
 # ---------------------------------------------------------------- three views, with the points
-# three-view test of session 7 on three frames, with the same functions as the pair study
+# three-view test on three frames, with the same functions as the pair study
 # (video_epipolar.follow_three_views and multiview.three_view_error), keeping the points so that the
 # demo can draw them. f1, f2 and f3 hold the points and descriptors of the three frames and c is
 # the v1 config. it returns the followed points a1, a2 and a3, where the 3D points land in frame 3,
@@ -117,7 +116,7 @@ def measure_chunk(args) -> list[dict]:
             x, xp = p1[mm[:, 0]], p2[mm[:, 1]]
             row, F, mask = v1.pair_stats(x, xp, g.shape, rng, c1)
             m["v1"] = dict(x=x.astype(np.float32), xp=xp.astype(np.float32), mask=mask, F=F, row=row)
-        if lt >= 2 * k:                                                  # session 7, three views
+        if lt >= 2 * k:                                                  # three views
             m["tv"] = three_view_points(feats[lt - 2 * k], feats[lt - k], feats[lt], g.shape, rng, c1)
         m["i1"] = i1.frame_hf_ratio(g, cfg["i1"])[0]                     # I1, this frame
         if lt >= 1:                                                      # V3, frames t-1 and t
@@ -229,10 +228,10 @@ def _get(m: dict, *path):
 # highlighted and their number of decimals. each one is measured on every frame and shown as the
 # median of the frames seen so far
 INDICATORS = [
-    ("v1_motion", "Mouvement de la caméra entre t−10 et t (px)", "v1", 1),
-    ("tv_err", "Erreur à trois vues (px)", "tv", 3),
-    ("v3_hf", "Changement de texture après compensation", "v3", 3),
-    ("i1_hf", "Part du bruit en haute fréquence", "i1", 3),
+    ("v1_motion", "Camera motion between t−10 and t (px)", "v1", 1),
+    ("tv_err", "Three-view error (px)", "tv", 3),
+    ("v3_hf", "Texture change after motion compensation", "v3", 3),
+    ("i1_hf", "High-frequency share of the noise", "i1", 3),
 ]
 
 

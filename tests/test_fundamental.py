@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : tests de l'estimation de F
 """we made this file to check our 8-point algorithm and our ransac on synthetic scenes where we know
 the true F. we check the exact result without noise, the effect of the normalization, the
 robustness to wrong matches, and we compare with findFundamentalMat of opencv"""
@@ -46,7 +45,7 @@ def _constraint_matrix(x, xp):
     return np.stack([u * up, v * up, up, u * vp, v * vp, vp, u, v, np.ones_like(u)], axis=1)
 
 
-# without normalization the columns of A have very different sizes, with it they are similar, as on EP4 slide 102
+# without normalization the columns of A have very different sizes, with it they are similar, as in the course
 def test_normalization_improves_conditioning():
     sc = two_view_scene(np.random.default_rng(3), n=100, noise_px=1.0)
     Tx, Txp = normalization_transforms(sc["x"], sc["xp"], "course", (sc["shape"], sc["shape"]))

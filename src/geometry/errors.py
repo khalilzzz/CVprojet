@@ -1,7 +1,6 @@
-# Cours : Session 4 (Stereo) : erreurs épipolaires
 """we made this file to measure how far a match is from agreeing with a fundamental matrix F. if x in
-image 1 and x' in image 2 are the same 3D point seen by a camera, then x'^T F x = 0, as on EP4 slide
-98. with real data it is never exactly 0, so we need a distance in pixels to decide which matches
+image 1 and x' in image 2 are the same 3D point seen by a camera, then x'^T F x = 0.
+with real data it is never exactly 0, so we need a distance in pixels to decide which matches
 agree with F. RANSAC uses the Sampson distance for that. it is, to first order, the smallest move
 of the two points that would make the match fit F. it is not in the slides, it comes from Hartley
 and Zisserman, equation 11.9"""

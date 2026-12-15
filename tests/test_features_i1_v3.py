@@ -1,4 +1,3 @@
-# Cours : Sessions 1-2 et 6 : tests de I1 et V3
 """we made this file to check that I1 and V3 measure what we say they measure. white noise, like the
 noise of a camera sensor, has much more energy at high frequency than noise decoded from a coarser
 grid. a texture that boils from frame to frame raises V3, while a texture that only moves does not"""

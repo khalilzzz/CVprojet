@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : vidéos synthétiques à géométrie connue, pour valider les mesures vidéo
 """we made this file to check what our video measures really react to, on clips where we know the
 truth. we render a small rigid world made of a ground, two walls, a far wall and a few panels, all
 textured, seen by a camera that walks forward. every pixel shows the nearest plane its ray hits,

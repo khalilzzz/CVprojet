@@ -1,4 +1,3 @@
-# Cours : Sessions 1-2 (filtrage, rééchantillonnage, Fourier) : I1, part de haute fréquence du bruit
 """we made this file for the measure I1. it looks at the noise of a frame rather than at what the
 frame shows. a camera sensor adds noise to every pixel on its own, without looking at the
 neighbours, so this noise is white: a large part of its energy is at high spatial frequency, in

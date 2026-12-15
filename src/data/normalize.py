@@ -1,4 +1,3 @@
-# Cours : Sessions 1-2 (rééchantillonnage) : protocole de normalisation des vidéos (CLAUDE.md section 6)
 """we use normalize.py to make the comparison between a real clip and a generated clip fair. the two
 files rarely come out the same way: a phone films at 30 fps while a generator gives 24 fps, one
 is 1080 px high and the other 1088 px, each has its own encoder and quality, and some have sound.

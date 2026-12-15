@@ -1,4 +1,3 @@
-# Cours : Session 7 : la croissance de l'erreur à trois vues sur des vidéos synthétiques
 """we made this file to check what the three-view error reacts to, on synthetic clips with a known
 geometry made by src/geometry/synth_video.py. the same rigid scene is rendered clean, blurred, which
 only changes the rendering, and slowly deformed, which is a drift of the 3D scene. the growth of the

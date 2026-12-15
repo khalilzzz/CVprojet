@@ -1,11 +1,10 @@
-# Cours : Session 3 (SIFT, ratio test, RANSAC), Session 4 (Stereo) et Session 7 (SfM) : V1, mouvement image et test à trois vues
 """we made this file for V1. it follows points between frames and uses them for two things.
 the first one is the image motion. we find the same SIFT points in frames t - 10 and t and take how
 far they moved, the median in pixels. it does not show a fake by itself, but every error grows when
 the camera moves more and generated cameras often move less, so we always need it to compare two
 clips fairly. on the same matches we estimate F with RANSAC and the normalized 8-point algorithm,
 and the demo draws its epipolar lines, which all meet at the epipole by construction.
-the second one is the three-view test of session 7. points followed over three frames are
+the second one is the three-view test. points followed over three frames are
 triangulated from the first two, the camera of the third frame is estimated by DLT, and
 reproj3_med_px is how far the 3D points land from where they are seen in the third frame. a real
 camera in a still scene gives a small error, the noise of the points, while a deforming scene does
@@ -76,7 +75,7 @@ def sift_features(frames: list[np.ndarray], n_features: int, grid=(8, 8)):
     return out
 
 
-# matches the descriptors of two frames as on EP3 slides 48 to 51, and returns pairs of indices,
+# matches the descriptors of two frames as in the course, and returns pairs of indices,
 # i in frame 1 and j in frame 2. a match is kept if j is the nearest neighbour of i and clearly
 # better than the second one, which is the lowe ratio test d1 < ratio * d2, and if i is also the
 # nearest neighbour of j, which is the mutual check

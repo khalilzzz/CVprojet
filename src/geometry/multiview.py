@@ -1,4 +1,3 @@
-# Cours : Session 7 (Structure from Motion) : triangulation, calibration d'une caméra par DLT, erreur de reprojection
 """we made this file for the three-view test, our main geometric measure, built with the tools of the
 Structure-from-Motion lecture. two frames are enough to place a point in 3D, so a third frame must
 see that point exactly where the 3D scene says it should be. a real camera in a still scene passes

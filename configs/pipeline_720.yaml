@@ -2,7 +2,7 @@
 # and generated clips.
 seed: 0
 
-normalize:               # CLAUDE.md section 6, written to data/processed/videos/
+normalize:               # the same for every clip, written to data/processed/videos/
   fps: 24
   short_side: 720        # stress test asked by the professor: 1080p clips brought down to 720p
   crf: 18                # H.264 quality, identical for every video
@@ -20,19 +20,19 @@ v1:                      # image motion and three-view test (F for the figures)
   matching:
     n_features: 4000
     grid: [8, 8]         # keypoints are spread over a grid (quota per cell)
-    ratio: 0.75          # Lowe ratio test (course EP3 slide 51)
+    ratio: 0.75          # Lowe ratio test
     mutual: true         # keep a match only if it is the nearest neighbour both ways
   fundamental:
     normalization: course
     threshold_px: 1.5    # RANSAC inliers: Sampson distance to F below this (px)
     p: 0.99
     max_iters: 5000
-  three_view:            # triangulate from frames (t, t+k), check in frame t+2k (Session 7)
+  three_view:            # triangulate from frames (t, t+k), check in frame t+2k
     gaps: [5, 12, 24]    # k, in frames (synthetic check of the growth; the demo uses demo.three_view_gap)
     stride: 6
     threshold_px: 2.0    # reprojection error
     max_iters: 1000
 
-i1:                      # high-frequency share of the noise residual (Sessions 1-2)
+i1:                      # high-frequency share of the noise residual
   crop: 512              # central square used for the FFT (px)
   median_ksize: 3        # residual = frame - median filter

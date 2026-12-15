@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : estimation de F, algorithme des 8 points normalisé (EP4 slides 98-104) + RANSAC (Session 3)
 """we made this file to estimate the fundamental matrix F between two frames, with the algorithm and
 the notation of the course. when a camera moves in a still scene, a point x of frame 1 can only
 appear in frame 2 on one line, its epipolar line, and all these lines are given by one 3x3 matrix
@@ -17,14 +16,14 @@ from .normalization import T_hartley, T_image_bounds, apply_T
 from .ransac import ransac
 
 
-# closest rank-2 matrix: the smallest singular value is set to 0, as on EP4 slide 100
+# closest rank-2 matrix: the smallest singular value is set to 0, as in the course
 # a true F has rank 2 because all the epipolar lines meet at one point, the epipole
 def enforce_rank2(F: np.ndarray) -> np.ndarray:
     U, D, Vt = np.linalg.svd(F)
     return U @ np.diag([D[0], D[1], 0.0]) @ Vt
 
 
-# plain 8-point algorithm on 8 matches or more, without normalization, as on EP4 slide 101
+# plain 8-point algorithm on 8 matches or more, without normalization, as in the course
 def eight_point(x: np.ndarray, xp: np.ndarray) -> np.ndarray:
     x = np.asarray(x, dtype=float)
     xp = np.asarray(xp, dtype=float)
@@ -40,7 +39,7 @@ def eight_point(x: np.ndarray, xp: np.ndarray) -> np.ndarray:
     return enforce_rank2(F)
 
 
-# normalized 8-point algorithm of EP4 slide 104: normalize the points with T and T', solve, then undo
+# normalized 8-point algorithm of the course: normalize the points with T and T', solve, then undo
 # the normalization with F = T'^T F^ T, the result is scaled to norm 1
 def normalized_eight_point(x: np.ndarray, xp: np.ndarray,
                            Tx: np.ndarray, Txp: np.ndarray) -> np.ndarray:

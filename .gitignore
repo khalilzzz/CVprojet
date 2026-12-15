@@ -39,3 +39,13 @@ report/*.blg
 report/*.out
 report/*.fdb_latexmk
 report/*.fls
+report/*.toc
+
+# Office lock files, slides and their sources (sent apart, not part of the code)
+~$*
+report/*.pptx
+report/img*.png
+
+# French study guide for the oral and the course slides it quotes (personal, not published)
+report/guide_projet.*
+report/figures/cours/

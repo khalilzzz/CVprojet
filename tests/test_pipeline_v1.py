@@ -1,4 +1,3 @@
-# Cours : Sessions 3-4 : tests de la lecture des clips et de V1
 """we made this file to check the pieces of V1: reading a clip with the right start, length and crop,
 spreading the sift points over a grid, matching with the ratio test and the mutual check, and the
 image motion"""

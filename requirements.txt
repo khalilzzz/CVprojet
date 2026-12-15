@@ -1,6 +1,6 @@
 numpy
 scipy
-opencv-contrib-python   # SIFT, Farneback flow, median filter, video reading; checks of our F in the tests
+opencv-python           # SIFT, Farneback flow, median filter, video reading; checks of our F in the tests
 pyyaml
 pandas
 matplotlib              # heatmap of the pair study, synthetic geometry figure, fonts of the demo

@@ -1,4 +1,3 @@
-# Cours : Session 3 (Features, Warping, RANSAC, Panoramas) : RANSAC (EP3 slides 100-112)
 """we made this file because SIFT matches between two frames always contain wrong matches, often 10
 to 50 percent of them, and a least-squares fit on all of them would be ruined. we use RANSAC as in
 the course. we draw the smallest sample that defines a model, which is 8 matches for F and 6 points
@@ -68,7 +67,7 @@ def ransac(
     if best_model is None:
         return None, best_mask, it
 
-    # final least-squares fit on all the inliers, as on EP3 slide 112. the inliers are recomputed
+    # final least-squares fit on all the inliers, as in the course. the inliers are recomputed
     # with the new model and this is repeated until they do not change
     if refit:
         for _ in range(refit_rounds):

@@ -4,13 +4,14 @@ generated clip of the same scene. it is the command to run to test the project:
     python demo.py REAL FAKE --no-window          # only writes the mp4
     python demo.py REAL FAKE --no-video           # only the verdict and the csv, fast once the clips are measured
     python demo.py REAL FAKE --speed 0.5          # fixed slow motion, the clip loops if it is too short
+    python demo.py REAL FAKE --lang fr            # texts on the frames in french
 first both clips are normalized the same way by src/data/normalize.py, so they have the same fps,
 the same size and the same encoding. then every frame of both clips is measured by
 src/demo/measure.py, which takes about 1 s per frame and per clip and keeps the result in
 results/demo/cache/. src/demo/verdict.py then applies our three rules at equal motion: the
 generated clip has the larger three-view error, the larger texture change and the smaller share of
 high frequency noise, and the clip named by at least two rules is called generated. src/demo/render.py
-draws a 20 s video where the two clips play side by side, one method is drawn per chapter, the values
+draws a 15 s video where the two clips play side by side, one method is drawn per chapter, the values
 are in a table, the decision of the rules is updated at every frame and the verdict comes at the end.
 the video goes to results/demo/<real>_vs_<fake>.mp4, the values and the verdict go to a csv next to
 it, and the video plays in a window.
@@ -70,7 +71,7 @@ def write_mp4(path: Path, frames_iter, fps: float, n: int) -> None:
 
 # plays the mp4 in a window at its frame rate, with the keys listed at the top of this file
 def play(path: Path, fps: float, chapter_starts: list[int]) -> None:
-    name = "Réel vs IA - démo (espace: pause, flèches: image, 1-6: chapitre, f: plein écran, q: quitter)"
+    name = "Real vs AI - demo (space: pause, arrows: one frame, 1-6: chapter, f: full screen, q: quit)"
     cap = cv2.VideoCapture(str(path))
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     cv2.namedWindow(name, cv2.WINDOW_NORMAL)
@@ -142,6 +143,7 @@ def main() -> None:
     ap.add_argument("--speed", help="playback speed of the clips (default: auto, fills the chapters)")
     ap.add_argument("--out", help="output MP4 (default results/demo/<real>_vs_<fake>.mp4)")
     ap.add_argument("--workers", type=int)
+    ap.add_argument("--lang", choices=("en", "fr"), default="en", help="language of the texts drawn on the frames")
     ap.add_argument("--force", action="store_true", help="recompute the measurements")
     ap.add_argument("--no-window", action="store_true", help="only write the MP4")
     ap.add_argument("--no-video", action="store_true",
@@ -153,6 +155,7 @@ def main() -> None:
         except AttributeError:
             pass
 
+    render.set_lang(args.lang)
     dcfg = load_config(args.config)                      # demo settings, the chapters and the verdict
     cfg = load_config(dcfg["pipeline_config"])           # measure settings, the normalization, v1 and i1
     cfg["demo"] = dcfg["demo"]
@@ -200,7 +203,7 @@ def main() -> None:
     print("\nmedian over the clip            real        generated")    # summary in the terminal
     for key, label, *_ in measure.INDICATORS:
         vr, vf = series[0][key][1][n - 1], series[1][key][1][n - 1]
-        print(f"  {label[:52]:52s} {vr:9.3f}   {vf:9.3f}")
+        print(f"  {label.replace('−', '-')[:52]:52s} {vr:9.3f}   {vf:9.3f}")
     dec = verdict.decide(series[0], series[1], vcfg)
     name = "no decision" if dec["decision"] is None else ids[dec["decision"]]
     print(f"\nGENERATED CLIP ACCORDING TO THE THREE RULES: {name}")

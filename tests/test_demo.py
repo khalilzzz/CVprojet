@@ -1,4 +1,3 @@
-# Cours : Sessions 1-7 : tests de la démo
 """we made this file to check the demo on a synthetic clip. the three-view test of the demo must give
 the same number as the v1 code, every measure must be finite, every chapter must be drawable, a
 portrait clip must fit the panel, and the timeline must cover the whole clip"""

@@ -1,4 +1,3 @@
-# Cours : Sessions 3-4 : figure de contrôle du cœur géométrique sur données synthétiques
 """we made this file to show on one picture that our F estimation works. we build a synthetic pair of
 images where 30 % of the matches are wrong, we run our RANSAC and normalized 8-point algorithm,
 and we draw the matches it keeps in green, the ones it rejects in red, and some epipolar lines. it

@@ -1,4 +1,3 @@
-# Cours : hors cours (statistiques) : tests de l'étude des paires
 """we made this file to check the statistics of the pair study in src/eval/pair_study.py. the ratio of
 the medians and its bootstrap interval must see a real shift and not plain noise, and the sign test
 must give the right probabilities"""

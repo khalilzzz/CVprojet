@@ -1,7 +1,6 @@
-# Cours : Session 4 (Stereo) : modèle sténopé x = K [R | t] X (EP4 slides 10-14) ; données synthétiques pour les tests
 """we made this file to test our geometry code on data where we know the right answer. we place random
 3D points, look at them with two pinhole cameras that we choose, x = K [R | t] X, and add pixel
-noise and wrong matches. we then know the true F = K^-T [t]x R K^-1, as on EP4 slides 85 to 91,
+noise and wrong matches. we then know the true F = K^-T [t]x R K^-1, as in the course,
 and the tests check that our 8-point algorithm and RANSAC find it back, and compare them with
 opencv. camera 1 is [I | 0] and camera 2 sends a 3D point X to K times R X + t"""
 from __future__ import annotations

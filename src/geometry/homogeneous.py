@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : coordonnées homogènes, produit vectoriel (EP4 slides 6, 73-75)
 """we made this file for the small tools of projective geometry that the rest of the code uses. in the
 course an image point u, v is written x = [u, v, 1], with a 1 added at the end. this turns
 projections and lines into simple matrix products. a line l = [a, b, c] goes through x when
@@ -20,7 +19,7 @@ def from_h(pts_h: np.ndarray) -> np.ndarray:
     return pts_h[..., :-1] / pts_h[..., -1:]
 
 
-# builds the 3x3 matrix [t]x such that [t]x v is the cross product t x v, as on EP4 slide 73,
+# builds the 3x3 matrix [t]x such that [t]x v is the cross product t x v, as in the course,
 # we use it to build the second camera from F, P2 = [[e']x F | e']
 def skew(t: np.ndarray) -> np.ndarray:
     t = np.asarray(t, dtype=float).ravel()

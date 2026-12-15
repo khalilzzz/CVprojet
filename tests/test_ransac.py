@@ -1,6 +1,5 @@
-# Cours : Session 3 (RANSAC) : tests de RANSAC
 """we made this file to check our ransac against the course. the number of draws must match the table
-of EP3 slide 109, and a line hidden among many wrong points must be found back"""
+of the course, and a line hidden among many wrong points must be found back"""
 import numpy as np
 import pytest
 
@@ -9,7 +8,7 @@ from src.geometry.ransac import ransac, ransac_num_iters
 
 # the number of draws must match the table of the course for each sample size and outlier share
 @pytest.mark.parametrize("s,e,expected", [
-    # values from the table of EP3 slide 109, with p = 0.99
+    # values from the table of the course, with p = 0.99
     (2, 0.05, 2), (2, 0.5, 17), (4, 0.3, 17), (4, 0.5, 72),
     (6, 0.4, 97), (8, 0.3, 78), (8, 0.5, 1177),
 ])

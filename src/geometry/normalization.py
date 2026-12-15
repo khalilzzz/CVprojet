@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : normalisation des coordonnées pour l'algorithme des 8 points (EP4 slides 102-104)
 """we made this file because the 8-point algorithm is fragile on raw pixels. a pixel coordinate is
 around 1000, the product of two of them around a million, and the linear system mixes these sizes
 with 1, so the SVD gives a bad F. before solving, we move the points into a small box around 0 with
@@ -10,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 
-# normalization of the course, EP4 slide 103: the image [0, w] x [0, h] goes to [-1, 1] x [-1, 1]
+# normalization of the course: the image [0, w] x [0, h] goes to [-1, 1] x [-1, 1]
 def T_image_bounds(w: float, h: float) -> np.ndarray:
     return np.array([[2.0 / w, 0.0, -1.0],
                      [0.0, 2.0 / h, -1.0],

@@ -1,4 +1,3 @@
-# Cours : Session 7 (SfM) : tests de la triangulation, du DLT de caméra et du test à trois vues
 """we made this file to check the tools of the three-view test on synthetic cameras: the cameras
 built from F, the triangulation, the camera dlt and its ransac, and that the three-view error is
 small on a rigid scene but large when points slide along their epipolar lines"""

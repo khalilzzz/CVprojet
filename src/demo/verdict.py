@@ -1,12 +1,11 @@
-# Cours : Sessions 7 (trois vues), 6 (flot, texture), 1-2 (bruit, Fourier) et 3 (mouvement image) : décision des trois règles
 """we made this file to say which of two clips of the same scene looks generated. it uses three
 values, and each one gives one rule that we derived from the physics of a camera before looking at
 the data:
-    three-view reprojection error (tv_err, session 7): the generated clip has the larger error,
+    three-view reprojection error (tv_err): the generated clip has the larger error,
         because its frames do not come from one rigid scene seen by one camera
-    texture change after flow compensation (v3_hf, sessions 3 and 6): the generated clip has the
+    texture change after flow compensation (v3_hf): the generated clip has the
         larger change, because its fine texture is redrawn at every frame
-    high frequency share of the noise (i1_hf, sessions 1-2): the generated clip has the smaller
+    high frequency share of the noise (i1_hf): the generated clip has the smaller
         share, because it has no sensor noise and its decoder smooths the finest details
 each rule votes for one clip, and the clip named by at least two rules out of three is called
 generated. no rule is more important than another.
@@ -30,9 +29,8 @@ import numpy as np
 DEFAULTS = dict(motion="v1_motion", min_motion_px=0.3, min_overlap=0.3, min_frames=24,
                 n_boot=1000, block=12, seed=0)
 
-LABELS = dict(tv_err="erreur à trois vues", v3_hf="changement de texture",
-              i1_hf="bruit en haute fréquence")
-SHORT = dict(tv_err="Trois vues", v3_hf="Texture", i1_hf="Bruit")
+LABELS = dict(tv_err="three-view error", v3_hf="texture change", i1_hf="high-frequency share")
+SHORT = dict(tv_err="Three views", v3_hf="Texture", i1_hf="Noise")
 
 # the three rules: for each value, the clip that looks generated is the one where it is higher,
 # or lower for the high frequency share of the noise
@@ -149,12 +147,11 @@ def live(a: dict, b: dict, cfg: dict | None = None) -> list[dict]:
     return [decide(a, b, cfg, t + 1) for t in range(n)]
 
 
-# one ratio as a french sentence, for example 'erreur à trois vues : IA = 1,54 × réel [1,40 ; 1,65]'
+# one ratio as a sentence for the terminal, for example 'three-view error: AI = 1.51 x real [1.41; 1.63]'
 def describe(r: dict) -> str:
     if not np.isfinite(r["ratio"]):
-        return f"{LABELS.get(r['key'], r['key'])} : non mesurable"
-    f = lambda v: f"{v:.2f}".replace(".", ",")  # noqa: E731   french decimal comma
-    return f"{LABELS.get(r['key'], r['key'])} : IA = {f(r['ratio'])} × réel [{f(r['lo'])} ; {f(r['hi'])}]"
+        return f"{LABELS.get(r['key'], r['key'])}: not measurable"
+    return f"{LABELS.get(r['key'], r['key'])}: AI = {r['ratio']:.2f} x real [{r['lo']:.2f}; {r['hi']:.2f}]"
 
 
 # the intervals as flat rows, for the csv written next to the demo video

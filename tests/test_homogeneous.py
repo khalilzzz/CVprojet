@@ -1,4 +1,3 @@
-# Cours : Session 4 (Stereo) : tests des coordonnées homogènes
 """we made this file to check the small projective tools of src/geometry/homogeneous.py: going to
 homogeneous coordinates and back, and the cross product matrix [t]x used to build cameras"""
 import numpy as np

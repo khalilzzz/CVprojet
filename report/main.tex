@@ -18,6 +18,11 @@
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \captionsetup{font=small,labelfont=bf}
+\emergencystretch=2em
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
 \graphicspath{{figures/}}
 \newcommand{\T}{^{\top}}
 \newcommand{\x}{\mathbf{x}}
@@ -25,36 +30,34 @@
 
 \title{Do generated videos respect the geometry of a camera?\\[4pt]
 \large Predicting from physics where real and AI-generated clips differ, and checking it with the methods of the course}
-% TODO: full names
-\author{Khalil \and Ahmed\\[2pt]
-\small CSC\_51073\_EP Image Analysis and Computer Vision, \'Ecole polytechnique}
+\author{Khalil Ayadi \and Ahmed Marrakchi}
 \date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-A real video is recorded by a camera that moves in a rigid 3D scene, through a sensor and a codec.
-A video generator only learns what such videos look like. We used this difference to make three
-predictions, each one measured with a method of the course. (1) The points of a generated clip are
-less well explained by one rigid scene seen by three cameras, so its three-view reprojection error
-(Session 7) should be higher. (2) Its fine texture should change more from one frame to the next
-once the motion is compensated with optical flow (Sessions 3 and 6). (3) Its noise should have less
-energy at high spatial frequency, because it is decoded from a coarser grid instead of being
-recorded by a sensor (Sessions 1--2). Every geometric error grows with the image motion, so we
-always compare the two clips at equal motion. We first wanted to train a classifier on a public
-benchmark, but we did not find a suitable dataset. We therefore made 15 pairs of our own, each one
-a real 1080p clip and a clip generated from it, and checked the predictions on them. The algorithms
-of the course that we use are written by us in numpy. At equal motion, the three-view error is
-higher in the generated clip in 9 of the 12 comparable pairs and not different in the other 3. The
-texture change is higher in 8 of 11 and not different in 3. The high-frequency share of the noise
-is lower in 14 of 15 pairs. No pair goes against a prediction, and the generated camera moves less
-in 10 of 15 pairs. A demo plays the two clips side by side, draws each method on every frame and
-gives a verdict on the pair. The measures were chosen on these same 15 pairs and 15 pairs is a
-small sample, so this is a first check and not a detector.
+A real video is recorded by a camera that moves in a rigid 3D scene, through a sensor. A video
+generator only learns what such videos look like. From this difference we predicted three gaps
+between a real clip and a clip generated from it. (1) Its points are less well explained by one
+rigid scene seen by three cameras, so its three-view reprojection error is higher. (2) Its fine
+texture changes more from one frame to the next once the motion is compensated with optical flow.
+(3) Its noise has less energy at high spatial frequency. Every error grows with the image motion, so
+each frame gives a point (motion, value), and a least-squares fit on the two clouds of points gives
+the generated / real ratio at equal motion. A first attempt on a public
+benchmark failed because its frames are only 256 pixels high, so we made 15 pairs of our own at
+1080p, each one a real clip and a clip generated from its first and last frames. The algorithms of
+the course that we use are written by us in numpy. At equal motion, the three-view error is higher
+in the generated clip in 9 of the 12 comparable pairs and never lower, the texture change is higher
+in 8 of 11 and never lower, and the high-frequency share is lower in 10 of 11. When the same pairs
+are brought down to 720p, only the three-view error still separates the clips. A demo plays the two
+clips side by side, draws each method on every frame and gives a verdict on the pair. The measures
+were chosen on these same 15 pairs and 15 pairs is a small sample, so these results are a first
+check, to confirm on new pairs.
 \end{abstract}
 
-\tableofcontents
+\setcounter{tocdepth}{1}
+\begingroup\renewcommand{\addvspace}[1]{\vspace{3pt}}\tableofcontents\endgroup
 \newpage
 
 % ---------------------------------------------------------------------------
@@ -62,558 +65,239 @@ small sample, so this is a first check and not a detector.
 
 Recent video generators such as Sora, Veo, Kling or Seedance make clips that are hard to tell apart
 from real footage. The usual way to detect them is to train a deep network on real and generated
-examples. These detectors work well on the generators they were trained on, but recent benchmarks
-\cite{genvidbench,aigvdbench} show that they get much worse on new generators and after
-recompression. They also do not explain why a clip looks generated.
+examples. These detectors work well on the generators they were trained on, but a recent benchmark
+\cite{genvidbench} shows that they get much worse on new generators, and they do not explain why a
+clip looks generated.
 
-In this project we started from the physics of a camera instead. A camera video comes out of a
-chain: 3D scene, light, lens, sensor, processing and compression. Each step puts a constraint on the
-video, and a real video respects it without anyone checking. A generator learns what comes out of
-the chain, not the chain itself, so nothing forces it to respect these constraints exactly. For each
-constraint we can predict how a measure from the course should differ between a real clip and a
-generated clip of the same scene.
+We start from the physics of a camera. A real video comes out of a chain: 3D scene, lens,
+sensor, compression. Each step puts a constraint on the pixels, and a real video respects it without
+anyone checking. A generator learns only what comes out of the chain, so nothing forces it to
+respect these constraints exactly. This gives three predictions.
 
-\paragraph{Prediction 1: one rigid scene seen by three cameras.}
-Take the corner of a window in a real clip of a static scene. This corner has one fixed position in
-3D. With its position in two frames we can compute this 3D position (triangulation). We can then
-estimate the camera of a third frame and project all the 3D points with it. If the scene is rigid,
-the points land where they are seen in the third frame, up to the precision with which the points
-are located (between 0.4 and 1.3 pixels on our real clips). A generator has no 3D scene. If it draws
-the scene a bit differently from one frame to the next, for example a window that moves a little or a
-perspective that changes, the 3D points computed from the first two frames no longer fit the third
-frame, and no single camera can put all of them back in place. We therefore expect the three-view
-reprojection error to be higher in the generated clip.
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{One rigid scene.} In a real clip of a static scene, a point seen in two frames has
+        one fixed 3D position, so a third frame must see it exactly where this position says. A
+        generator has no 3D scene and may draw it slightly differently from frame to frame. We
+        expect a higher \emph{three-view reprojection error} in the generated clip
+        (Section~\ref{sec:tv}).
+  \item \textbf{A stable texture.} Once the motion is compensated, the fine texture of a real clip
+        (leaves, gravel, roof tiles) stays the same up to the sensor noise. In generated videos,
+        fine details are often redrawn from one frame to the next (the texture ``boils''). We expect a higher \emph{texture
+        change} in the generated clip (Section~\ref{sec:v3}).
+  \item \textbf{A white sensor noise.} A sensor adds noise to each pixel independently of its
+        neighbours, so much of the noise energy is at the highest spatial frequencies. The upsampling
+        layers of generators leave traces in the spectrum of their images
+        \cite{zhang2019,durall2020,corvi2023}. A latent diffusion model computes its frames on a
+        coarser grid and enlarges them with a decoder, which we expect to smooth the finest grain. We expect a lower
+        \emph{high-frequency share of the noise} in the generated clip (Section~\ref{sec:i1}).
+\end{enumerate}
 
-\paragraph{Prediction 2: once the motion is compensated, the texture stays the same.}
-If we move a real frame onto the next one with the optical flow, the fine texture (leaves, gravel,
-roof tiles) matches up to the sensor noise, because a pebble stays the same pebble. Generated videos
-are known to ``boil'': the fine details are redrawn at every frame. We therefore expect the texture
-change after flow compensation to be higher in the generated clip.
+All errors grow when the image moves more, and a generator chooses its own camera speed. So we
+always compare the two clips \emph{at equal image motion} (Section~\ref{sec:stats}).
 
-\paragraph{Prediction 3: sensor noise is white.}
-A sensor adds noise to each pixel independently of its neighbours, so a large part of the noise
-energy is at the highest spatial frequencies. A latent diffusion model computes its frames on a grid
-several times smaller and then enlarges them with a decoder, which smooths the finest grain
-\cite{durall2020,zhang2019}. We therefore expect the share of the noise energy at high frequency to
-be lower in the generated clip.
-
-\paragraph{Comparing at equal motion.}
-All geometric errors get larger when the image moves more between frames: the perspective changes
-more, there is more motion blur and the matches are less precise. The generator chooses its own
-camera speed, so a raw comparison could simply show a difference of speed. For this reason we
-measure the image motion at every frame and compare the two clips at equal motion.
+\paragraph{A first attempt on a public benchmark.}
+Our first plan was a classifier: turn each video into a vector of measures, train a logistic
+regression on a public dataset, and compare it with a deep-learning baseline. The only usable
+dataset was ViF-Bench \cite{vifbench} (165 real clips and their versions by 19 generators, 3160
+videos). The physical features reached an area under the receiver operating characteristic curve
+(ROC AUC) of 0.65, against 0.77 for a linear probe on the features of CLIP (Contrastive
+Language-Image Pre-training) \cite{ojha2023}, and the geometric gap vanished once the clips were
+compared at equal motion and equal noise floor (the error between frames 3 apart). The main reason is the resolution: ViF-Bench frames are 256 pixels high,
+so a 3D drift of a fraction of a pixel at 1080p becomes about four times smaller, far below the
+precision of the points, and we think the downscaling also removed most of the frequency trace. We therefore made our own pairs
+at 1080p with recent generators and checked the three predictions on them.
 
 \paragraph{What we did.}
-\begin{enumerate}
-  \item We wrote in numpy the algorithms of Sessions 3, 4 and 7 that we need (RANSAC, normalized
-        8-point algorithm, Sampson distance, cameras from $F$, linear triangulation, camera DLT). We
-        checked them against OpenCV and on synthetic scenes where the answer is known (57 unit tests
-        in total).
-  \item We defined one per-frame measure for each prediction, plus the image motion, and checked
-        each measure on synthetic clips where we know what it should give.
-  \item We checked the predictions on 15 real / generated pairs at 1080p. For each measure and each
-        pair we compute the generated / real ratio with a bootstrap interval, raw and at equal motion
-        (\texttt{python -m src.eval.pair\_study}).
-  \item We made a demo that plays a real and a generated clip side by side, draws each method on
-        every frame with the values it computes, and ends with a verdict on the pair.
+\begin{enumerate}[leftmargin=*]
+  \item We wrote in numpy the geometric algorithms of the course that we need (random sample
+        consensus, or RANSAC; normalized 8-point algorithm; Sampson distance; cameras from $F$;
+        triangulation; camera direct linear transform, or DLT) and checked
+        them against OpenCV and on synthetic scenes (30 unit tests). OpenCV provides the
+        Scale-Invariant Feature Transform (SIFT), the Farneb\"ack optical flow, the filters and the
+        warping.
+  \item We defined one per-frame measure for each prediction and checked each one on synthetic clips
+        where we know the answer.
+  \item We compared 15 real / generated pairs at 1080p at equal motion, then the same pairs at
+        720p as a stress test (\texttt{python -m src.eval.pair\_study}).
+  \item We made a demo that plays the two clips of a pair side by side, draws each method on every
+        frame and gives a verdict.
 \end{enumerate}
-The project did not start like this. Section~\ref{sec:history} explains our first plan, a
-classifier on a public benchmark with many more measures, why it did not work, and why several of
-the measures we tried turned out to be mostly noise.
 
 % ---------------------------------------------------------------------------
 \section{Related work}
 
 \paragraph{Frequency traces.}
-Generators produce images at low resolution and then upsample them, with transposed convolutions in
-GANs or with the decoder of the variational autoencoder in latent diffusion models. Zhang et
-al.\ \cite{zhang2019} showed that this upsampling leaves traces in the Fourier spectrum of GAN
-images, and Durall et al.\ \cite{durall2020} that GANs do not reproduce the spectrum of real images
-at high frequency. Frank et al.\ \cite{frank2020} used the DCT spectrum as the input of a classifier,
-and Corvi et al.\ \cite{corvi2023} found weaker traces in the noise residual of diffusion images. Our
-third measure is the simplest version of this idea, with the filtering and Fourier tools of
-Sessions 1--2.
+Generators produce images at low resolution and then upsample them. Zhang et al.\ \cite{zhang2019}
+showed that this leaves traces in the Fourier spectrum of the images of generative
+adversarial networks (GANs), and Durall et al.\ \cite{durall2020} that GANs do not reproduce the
+high-frequency spectrum of real images. Corvi et al.\ \cite{corvi2023} found such traces in the noise
+residual of images made by diffusion models. Our third measure applies this idea to the noise of
+video frames.
 
 \paragraph{Multi-view geometry.}
-The fundamental matrix, the normalized 8-point algorithm \cite{hartley1997}, the Sampson distance,
-triangulation and camera resectioning are classical tools \cite{hartley2004}, and so is RANSAC
-\cite{fischler1981}. They are the subject of Sessions 3, 4 and 7 of the course \cite{course}. The
-main idea of our three-view measure is to use them as a test of a whole video, and not to
-reconstruct a scene. Grab-3D \cite{grab3d} uses the 3D consistency of static scenes in the same
-spirit, but its data are not released. A full Structure-from-Motion system such as COLMAP
-\cite{schoenberger2016} would be the natural next step.
+The fundamental matrix, the normalized 8-point algorithm \cite{hartley1997}, triangulation and camera
+resectioning are classical tools \cite{hartley2004}, and so is RANSAC \cite{fischler1981}. We use
+them to test whether a whole video shows one rigid scene.
 
 \paragraph{Learned detectors.}
-Ojha et al.\ \cite{ojha2023} showed that a linear probe on the features of a frozen CLIP model
-\cite{radford2021} generalizes across image generators better than a network trained end to end.
-For videos, GenVidBench \cite{genvidbench} and AIGVDBench \cite{aigvdbench} show that detectors
-generalize poorly to new generators.
+A linear probe on the features of a frozen CLIP model generalizes across image generators better
+than a network trained end to end \cite{ojha2023}. It is the baseline of our first attempt on
+ViF-Bench.
 
 % ---------------------------------------------------------------------------
-\section{How the project evolved}\label{sec:history}
-
-\subsection{The initial plan}
-
-At the start, the project was meant to be a detector built from the course. Each method of the
-course would turn a video into a few numbers (a \emph{feature vector}). We would concatenate the
-vectors of all the methods and train a simple classifier that we can interpret, a logistic
-regression or a gradient boosting, on a public dataset of real and generated videos. We wanted to
-compare it with a deep-learning baseline, a linear probe on CLIP features (Session 5), in three
-experiments: the area under the ROC curve (AUC) on the generators seen in training, the AUC on
-generators never seen in training, and the AUC after recompression and downscaling. The training
-and test sets would be split by scene, so that a real clip and its generated version never end up
-on both sides. Our hope was that physical features, unlike CLIP, do not depend on the content or the
-style of a generator, and would therefore generalize better to new generators.
-
-\subsection{The candidate measures}\label{sec:candidates}
-
-The first version of the code measured the following quantities on every video. We list them
-because the measures we kept come from this list, and because the reasons why we dropped the
-others taught us something (Section~\ref{sec:noisy}).
-
-\paragraph{Two views (Sessions 3 and 4).} On pairs of frames $(t-\Delta,t)$, with $\Delta$ between 1
-and 96 frames, we match SIFT points and estimate a fundamental matrix $F$ by RANSAC
-(Section~\ref{sec:F}).
-\begin{itemize}[leftmargin=*]
-  \item \emph{Image motion}: the median distance in pixels travelled on the screen by the matched
-        points between the two frames, in other words how much the picture moved
-        (Section~\ref{sec:motion}).
-  \item \emph{Inlier share of $F$}: the fraction of matches that agree with one rigid scene seen from
-        two positions, i.e.\ whose Sampson distance to $F$ is below 1.5~px.
-  \item \emph{Sampson distance} (median and 90th percentile). A match is a point $\x$ in the first
-        frame and the point $\x'$ that we believe is the same scene point in the second frame. The
-        Sampson distance is the smallest displacement in pixels of the two points that would put
-        $\x'$ exactly on the epipolar line of $\x$. It says how far a match is from being
-        geometrically possible.
-  \item \emph{Homography share and parallax}: the share of matches that a single homography (a
-        plane, or a camera that only rotates) also explains, and the image motion that this
-        homography cannot explain, which comes from differences of depth.
-\end{itemize}
-
-\paragraph{Three views (Session 7).}
-\begin{itemize}[leftmargin=*]
-  \item \emph{Three-view reprojection error}: points are triangulated from two frames and projected
-        into a third frame by a camera estimated from them. The error is the distance in pixels
-        between where the points land and where they are seen (Section~\ref{sec:tv}).
-  \item \emph{Growth of this error with the gap}: the error for frames 24 apart divided by the error
-        for frames 5 apart. A uniform loss of precision (blur) scales both errors and cancels in the
-        ratio, while a scene that slowly drifts makes the error grow faster with time.
-\end{itemize}
-
-\paragraph{Vanishing points (Sessions 1--4).} Straight segments are detected with LSD
-\cite{lsd2010}. Parallel 3D lines meet at a vanishing point, which we found by RANSAC on the
-intersections of segments.
-\begin{itemize}[leftmargin=*]
-  \item \emph{Segment misfit}: the angle between each segment and the line joining its middle to
-        its vanishing point, which says how well the lines of one family really converge.
-  \item \emph{Rotation residual}: with an assumed camera $K$, each vanishing point gives a 3D
-        direction. When the camera turns, all directions turn together with the same rotation, and
-        the residual is the angle that one rotation cannot explain.
-  \item \emph{Angle variation}: the change over time of the angle between two vanishing directions,
-        which a rotation must keep.
-\end{itemize}
-
-\paragraph{Temporal coherence (Sessions 3 and 6).}
-\begin{itemize}[leftmargin=*]
-  \item \emph{Texture change after flow compensation}: the change of the fine texture between two
-        consecutive frames once one is moved onto the other with the optical flow
-        (Section~\ref{sec:v3}).
-  \item \emph{Change of still pixels}: the same kind of residual on the pixels that move less than
-        0.5~px, where a real clip should only change by its noise.
-  \item \emph{Flow failures}: the share of pixels that fail the forward-backward check.
-\end{itemize}
-
-\paragraph{Frequency (Sessions 1--2).} On the noise residual of the frames:
-\begin{itemize}[leftmargin=*]
-  \item the \emph{radial profile} of the power spectrum (24 rings from 0 to 0.5 cycle per pixel)
-        and its \emph{slopes};
-  \item the \emph{high-frequency share}, the share of the noise power above 0.25 cycle per pixel
-        (Section~\ref{sec:i1});
-  \item the \emph{periodic peaks}, the excess of single frequencies over the mean of their ring. This
-        is the trace that upsampling layers leave on a regular grid \cite{zhang2019}.
-\end{itemize}
-
-\paragraph{Outside the course.} \emph{Rigid flow with a learned depth}: the depth map of Depth
-Anything V2 \cite{depthanything} and the motion model of Longuet-Higgins and Prazdny
-\cite{longuet1980} predict the flow of a camera that moves in a rigid scene, and the residual is the
-part of the flow that no camera motion explains. We also tried a \emph{rank test} based on the
-factorization method of Tomasi and Kanade \cite{tomasi1992}. Finally, the \emph{CLIP linear probe}
-was the baseline.
-
-\subsection{Looking for a dataset}
-
-The plan needed a dataset with four properties. It needed real \emph{and} generated clips \emph{of
-the same scenes}, otherwise a classifier learns the content. It needed a moving camera in a mostly
-static scene, because the geometric tests need it. The resolution had to be high enough to measure
-sub-pixel errors, and the generators had to be recent. We checked the public options:
-\begin{itemize}[leftmargin=*]
-  \item \textbf{ViF-Bench} \cite{vifbench}: 165 real clips and their versions by 19 generators, so 3160
-        videos, open and small (0.6~GB). It was the only usable one, so we ran everything on it.
-  \item \textbf{AIGVDBench} \cite{aigvdbench}: 378~GB, with the real videos in a single 94~GB archive,
-        and real and generated clips paired only by their prompt.
-  \item \textbf{GenVidBench} \cite{genvidbench}: the generated archives are small, but the real set is
-        80~GB.
-  \item GVF and DeCoF only provide generated videos. CCDF uses fixed surveillance cameras (no camera
-        motion) and we could not find its download link. Grab-3D \cite{grab3d}, the closest to our
-        idea, is not released.
-\end{itemize}
-
-\subsection{What ViF-Bench showed}\label{sec:vif}
-
-In a first version of the project we measured all 3160 ViF-Bench videos (26 minutes on a 16-core
-school machine) and trained the classifiers with a 5-fold cross-validation grouped by scene. The
-physical features reached an AUC of 0.65 (two-view and three-view geometry alone 0.62, frequency
-alone 0.56), against 0.77 for the CLIP linear probe. The geometric cue that looked the most promising
-was the growth of the three-view error: on average it was larger in the generated clip (ratio
-1.08). But this difference disappeared once we compared the clips at equal motion and at equal
-point precision (ratio 1.004, Wilcoxon $p=0.80$; 1.002 on the 353 pairs with similar motion).
-
-Looking back, ViF-Bench could not answer our question, for four reasons.
-\begin{itemize}[leftmargin=*]
-  \item Its frames are 256 pixels high. A 3D drift of a fraction of a pixel at 1080p becomes about
-        four times smaller at 256~px, far below the precision of the points.
-  \item Its clips are at 16~fps and recompressed, and its generators differ in resolution and frame
-        rate (HunyuanVideo-I2V is the only one at $928\times544$ and 24~fps). So our measures mostly
-        saw how sharp and how fast each generator was. For example, the growth ratio of a pair was
-        correlated with the ratio of the error levels at a small gap, which is set by the precision
-        of the points (Spearman $-0.21$, $p\approx10^{-25}$), and across generators with the ratio of
-        the motions ($-0.56$).
-  \item Some ViF-Bench real clips contain repeated frames or do not move at all (5.5\,\% of them, and
-        22\,\% of the CogVideoX clips). On two identical frames the residual after flow compensation
-        is exactly zero, so our temporal measures were medians of mostly zero values.
-  \item The generators are older than the ones that make today's realistic clips. The frequency
-        trace also suffers from the downscaling. At 256~px, our band above 0.25 cycle per pixel
-        holds patterns of 2 to 4 pixels, which were several times larger in the original frames,
-        while the smoothing of a decoder acts on the patterns of 2 to 4 pixels of its own output.
-        We think that the downscaling removed most of this trace, which would explain the weak
-        frequency AUC (0.56).
-\end{itemize}
-A classifier also needs hundreds of pairs, and making our own pairs takes a few minutes each. So we
-changed both the data and the question. Instead of training a classifier, we predict from the
-physics in which direction each measure should differ, and we check these predictions on pairs of
-our own, at 1080p, made with recent generators.
-
-\subsection{Which measures we kept}\label{sec:selection}
-
-The three predictions come from the physical model that we wrote in the project plan before any
-measurement. The measures themselves, however, were not all fixed in advance. The first version of
-the pair study measured eleven quantities on the same 15 pairs (cut to 6~s and cropped at that
-time), and we kept four of them. We dropped the median Sampson distance (it follows the three-view
-error), the share of matches that fit $F$ (almost the same in the two clips of a pair), the three
-vanishing-point measures (no difference in 9 of 12 pairs, or too few lines to measure), the periodic
-peaks of the noise spectrum (higher in 5 pairs, lower in 6) and the change of still pixels (sign
-test $p=1$). We also removed the homography, which only gave context, the rigid flow with a learned
-depth, which showed no consistent direction on our clips, and the CLIP baseline, which needs a
-training set that we do not have. Because of this selection, the 15 pairs are a consistent check of
-the predictions but not an independent confirmation. For that we need new pairs, measured without
-changing anything.
-
-\subsection{Why the other measures were noisy}\label{sec:noisy}
-
-When we dropped these measures, we only saw that they gave no difference or differences in both
-directions. For this report we went back to the final data (the same 15 pairs, whole clips) and ran
-a few checks to understand why. They are summarized in Table~\ref{tab:noisy}. The common point is
-that each of these measures depended much more on the scene or on the rendering than on whether
-the clip was generated. Within a pair the scene is the same, but it sets how precise the measure
-is: with few straight lines, or with large flat areas, the measure is so noisy that its ratio can go
-either way.
-
-\begin{table}[!htbp]
-\centering\small
-\caption{Checks on the final data for the measures we dropped. Long segments and peak heights: all
-28 clips, 6 frames each (median number of LSD segments of at least 60~px per frame). Peak positions:
-all 28 clips, 4 frames each. Still pixels: 18 clips (9 pairs), 4 frames each.}
-\label{tab:noisy}
-\begin{tabularx}{\linewidth}{@{}l X@{}}
-\toprule
-Measure & What we found \\
-\midrule
-Median Sampson distance & Its generated / real ratio follows the three-view ratio across the 15
-pairs (Spearman $\rho=0.92$). \\
-Inlier share of $F$ & From 0.51 to 0.985 between real clips, but the generated / real ratio stays
-between 0.88 and 1.03 (median 0.986). \\
-Vanishing points & 4 of the 13 real clips have only 20 to 55 long segments per frame, others up
-to 700. The generated clip has 0.7 to 3.5 times as many long segments as its real clip. \\
-Periodic peaks & 92\,\% of the 8 strongest peaks lie on an axis of the spectrum, none at an
-off-axis multiple of 1/8 cycle per pixel. Peak height from 1.35 to 2.94 between real clips. \\
-Change of still pixels & The pixels that move less than 0.5~px have a level of fine detail of 0.15
-to 0.41 grey levels, against 1.2 to 7.1 for the moving pixels. \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\paragraph{Sampson distance.}
-The median Sampson distance and the three-view error are computed on the same SIFT points, and both
-depend mostly on how precisely these points are located. Across the 15 pairs, the generated / real
-ratio of the median Sampson distance follows the three-view ratio (Spearman $\rho=0.92$ on the final
-data, 0.89 in the first version), so it does not add information. It is also a weaker test: a point
-that slides along its epipolar line keeps a Sampson distance of zero (Section~\ref{sec:F}).
-
-\paragraph{Inlier share of $F$.}
-This share depends on the scene much more than on the generator. On the real clips it goes from 0.51
-(\texttt{vid20}) to 0.985 (\texttt{vid16}), while within a pair the generated / real ratio stays
-between 0.88 and 1.03 (median 0.986). We see three reasons. The wrong matches come from repeated
-textures of the scene (roofs, foliage, water), which are the same in both clips. A drift of a
-fraction of a pixel does not push a match over a threshold of 1.5~px. And $F$ has 7 degrees of
-freedom, so it can absorb part of a smooth deformation.
-
-\paragraph{Vanishing points.}
-Vanishing points need long straight lines. Our clips are mostly drone shots of suburbs, fields and
-trees seen from above. In 4 of the 13 real clips (\texttt{vid9}, \texttt{vid12}, \texttt{vid14},
-\texttt{vid17}), LSD finds only 20 to 55 segments of at least 60~px per frame, against up to 700 in
-other clips. With so few lines, the RANSAC estimate of a vanishing point depends on a
-handful of segments. We also think that the viewpoint makes it worse: when a drone looks down, the
-lines on the ground converge towards a horizon far above the image, so the vanishing points are far
-from the image and a small error on a segment moves them a lot. Finally, the generated clip of a
-scene had between 0.7 and 3.5 times as many long segments as the real one, so the precision of the
-estimate was not the same in the two clips, for a reason that has nothing to do with geometry. The
-rotation residual also needs a focal length, which we had to assume because we do not know it for
-stock clips.
-
-\paragraph{Periodic peaks of the noise spectrum.}
-The idea was that an 8 times smaller latent grid leaves peaks at multiples of 1/8 cycle per pixel.
-We looked at the 8 strongest peaks of the noise spectrum (averaged over 4 frames) in our 28 clips:
-92\,\% of them lie on one of the two axes of the spectrum ($f_x\approx0$ or $f_y\approx0$), and none
-is at an off-axis multiple of 1/8. Energy on the axes comes from horizontal and vertical structures,
-such as roads, roof edges and the rows and columns of the blocks of the encoder. So the peak height
-mostly measured the scene: it goes from 1.35 to 2.94 (in log$_{10}$ units) between real clips, and
-within a pair it goes up in some pairs and down in others. We do not know why the grid of the
-generator does not show. It may be that recent decoders do not leave a strong grid, that the
-generator works at another resolution and its output is rescaled (which moves the frequency of the
-grid), or that our H.264 re-encoding removes weak peaks.
-
-\paragraph{Change of still pixels.}
-We expected few still pixels in drone shots, but in fact 7 to 57\,\% of the pixels move less than
-0.5~px between two consecutive frames. The problem is \emph{which} pixels they are. Their level of
-fine detail is 0.15 to 0.41 grey levels, against 1.2 to 7.1 for the moving pixels: they are flat
-areas, such as the sky, haze or smooth surfaces. On a flat area the flow is not really defined (it
-stays near zero and passes the forward-backward check easily), and there is no texture that could
-boil. So this measure mostly saw the noise of flat areas, and how many flat areas there were.
-
-\paragraph{Growth of the three-view error.}
-The growth is a ratio of two medians. At a gap of 5 frames the error is close to the precision of
-the points, so the denominator mostly measures the rendering, and the ratio inherits the noise of
-both numbers. This is what we saw on ViF-Bench (Section~\ref{sec:vif}): once the motion and the
-error level at a small gap were taken into account, nothing was left. On synthetic clips the growth
-does separate a drift from a blur (Section~\ref{sec:synth}), but on real clips the drift we look for
-is small compared to this noise.
-
-\paragraph{Rigid flow with a learned depth and rank test.}
-Both were prototypes. The rigid-flow residual reacted to a synthetic drift (26\,\% higher at a gap of
-8 frames) and not to a blur, but it showed no consistent direction on the real clips we tried. We
-think the errors of the depth network are much larger than the sub-pixel effect we look for: it only
-gives depth up to a scale and a shift, and it is often wrong on the sky, on thin structures and on
-water. The rank test did not even react to the synthetic drift, because a smooth deformation can be
-absorbed by the rank-4 model of the factorization.
-
-% ---------------------------------------------------------------------------
-\section{Data and protocol}
+\section{Data and protocol}\label{sec:data}
 
 \paragraph{Pairs.}
 The real clips are stock videos from \url{https://www.pexels.com}, mostly drone shots of suburban
 streets, roads and buildings. For each real clip we generate a fake one with Gemini Omni or
-Seedance in image-to-video mode. We give the generator the first and the last frame of the real
-clip, and sometimes a frame from the middle. We chose drone shots because their motion is smooth
-and regular. From two or three frames, a generator cannot guess the jolts of a hand-held camera, so
-with hand-held clips we would compare two different motions instead of two geometries. The scenes
-are static or nearly static. The study uses 15 pairs from 13 real clips
-(\texttt{configs/pair\_study.yaml}): \texttt{vid5} has two generated versions (Gemini Omni and
-Seedance~2), \texttt{vid14} has two generations, and the other scenes have one.
+Seedance in image-to-video mode, giving the generator the first and the last frame of the real
+clip, and sometimes a frame from the middle. We chose drone shots because their motion is smooth: a
+generator cannot guess the jolts of a hand-held camera from two frames, so with hand-held clips we
+would compare two different motions. The scenes are static or nearly static. The study uses 15 pairs
+from 13 real clips (\texttt{configs/pair\_study.yaml}): \texttt{vid5} has two generated versions
+(Gemini Omni and Seedance~2), \texttt{vid14} has two generations, and the other scenes have one.
 
 \paragraph{Normalization.}
-The two files of a pair never come out the same way: they have different frame rates, sizes,
-encoders and qualities. All of this changes the pixels, so it would change our measures for reasons
-that have nothing to do with the camera. Every clip, real or generated, is therefore re-encoded by
-ffmpeg with the same settings (\texttt{src/data/normalize.py}): 24~fps, short side 1080~px with an
-area filter, H.264 with CRF~18 and the \texttt{medium} preset, 8-bit YUV 4:2:0, no audio. A clip is
-only ever made smaller, never enlarged, since enlarging would invent detail. After normalization
-every clip is 1080 pixels on its short side, and its long side is between 1906 and 1922 pixels. The
-original files are never modified, and the normalized copies go to
-\texttt{data/processed/videos/}. Four real clips (\texttt{vid5}, \texttt{vid11}, \texttt{vid12},
-\texttt{vid20}) were filmed at 30~fps, and the conversion to 24~fps drops one frame in five. The
-generated clips are produced at 24~fps.
+The two files of a pair have different frame rates, sizes and encoders, which would change our
+measures for reasons that have nothing to do with the camera. Every clip, real or generated, is
+therefore re-encoded by ffmpeg with the same settings, in \texttt{src/data/normalize.py}: 24 frames per
+second (fps), short side 1080 pixels (px) with an area filter, H.264 with a constant rate factor
+(CRF) of 18, no audio. Clips are only downscaled. Four real clips were filmed at 30~fps, and
+the conversion to 24~fps drops one frame in five.
 
 \paragraph{Frames.}
-When we read the frames, we drop the first and the last 0.5~s, where the generated clip is almost a
-copy of the real frames it was given, and keep everything in between. We do not crop, since our
-generated clips have no visible watermark. Both clips of a pair are cut to the same number of frames
-(118 to 241, that is 5 to 10~s). All measures work on the grey-level frames.
+We drop the first and the last 0.5~s, where the generated clip is almost a copy of the frames it was
+given, and keep everything in between. Both clips of a pair are cut to the same number of frames
+(118 to 241, that is 5 to 10~s). All measures work on grey-level frames.
 
 % ---------------------------------------------------------------------------
-\section{Methods}\label{sec:methods}
+\section{Comparing two clips}\label{sec:stats}
 
-\subsection{Overview: four values per frame}
-
-We number the frames of a clip $t=0,1,2,\dots$ At 24~fps, frame $t$ is shown at time $t/24$
-seconds, and frame $t-10$ is the frame shown 10 frames earlier, that is 0.42~s before. For every
-frame $t$ of both clips, \texttt{src/demo/measure.py} computes four values, each one from a few
-frames around $t$ (Table~\ref{tab:pipeline}). This gives four curves per clip, with one value per
-frame. The demo shows the running median of each curve (the median of the values from the start of
-the clip up to $t$), and the study compares the curves of the real and of the generated clip
-(Section~\ref{sec:stats}).
+\paragraph{One point per frame.}
+For every frame $t$ of both clips we compute four values, each one from a few frames around $t$
+(Table~\ref{tab:pipeline}): the image motion $m_t$ and the three metrics of Sections~\ref{sec:tv}
+to~\ref{sec:i1}. In this section $y_t$ is the value of one metric at frame $t$: the three-view
+error, the texture change or the high-frequency share. Each frame becomes a point $(m_t, y_t)$, and
+each clip a cloud of 100 to 240 points (Figure~\ref{fig:eqm}). The two cameras move differently, so
+frame $t$ of one clip has no counterpart in the other clip; we compare the two clouds.
 
 \begin{table}[!htbp]
 \centering\small
-\caption{The four per-frame values, the frames they use, the steps they chain, and the code.}
+\caption{The four per-frame values and the frames they use. At 24~fps, frame $t-10$ is 0.42~s
+before frame $t$.}
 \label{tab:pipeline}
-\begin{tabularx}{\linewidth}{@{}l l X l@{}}
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
 \toprule
-Value & Frames & Steps & Code \\
+Value & Frames & Steps \\
 \midrule
-Image motion (px) & $t-10$, $t$ & SIFT, matching (ratio test, mutual check), median displacement &
-\texttt{video\_epipolar.py} \\
-Three-view error (px) & $t-24$, $t-12$, $t$ & SIFT, matching, tracks, RANSAC + normalized 8-point
-$F$, cameras from $F$, triangulation, camera DLT in RANSAC, reprojection & \texttt{multiview.py} \\
-Texture change & $t-1$, $t$ & Farneb\"ack flow forward and backward, forward-backward check,
-high-pass, warping, normalized residual & \texttt{video\_temporal.py} \\
-High-frequency share & $t$ & median filter, Hann window, FFT, share of power above 0.25 &
-\texttt{image\_frequency.py} \\
+Image motion $m$ (px) & $t-10$, $t$ & SIFT, matching, median displacement \\
+Three-view error (px) & $t-24$, $t-12$, $t$ & SIFT, matching, tracks, $F$ by RANSAC, cameras from
+$F$, triangulation, camera DLT by RANSAC, reprojection \\
+Texture change & $t-1$, $t$ & optical flow both ways, forward-backward check, high-pass, warping,
+normalized residual \\
+High-frequency share & $t$ & median filter, Hann window, fast Fourier transform (FFT), share of power above 0.25 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The algorithms of the course (RANSAC, normalized 8-point, Sampson distance, cameras from $F$,
-triangulation, camera DLT) are our own numpy code in \texttt{src/geometry/}. OpenCV provides SIFT,
-the Farneb\"ack flow, the Gaussian and median filters and the bilinear warping, and we use it in the
-tests to check our implementations.
-
-\subsection{The camera model}\label{sec:camera}
-
-A camera maps a 3D point to a pixel along the ray that goes through its centre. In homogeneous
-coordinates a pixel $(u,v)$ is written $\x=(u,v,1)\T$ and a 3D point $\X=(X,Y,Z,1)\T$, and two
-proportional vectors represent the same point. The projection is then a product of matrices
-(course, Session 4):
-\begin{equation}
-  \lambda\,\x = P\,\X,\qquad P=K\,[R\mid\mathbf t],\qquad
-  K=\begin{pmatrix} f&0&c_x\\0&f&c_y\\0&0&1\end{pmatrix}.
-\end{equation}
-$P$ is the $3\times4$ camera matrix, $K$ holds the focal length $f$ in pixels and the image centre
-$(c_x,c_y)$, $R$ and $\mathbf t$ give the orientation and the position of the camera, and $\lambda$
-is the depth of the point. We write $\pi(a,b,c)=(a/c,\,b/c)$ for the division that turns a
-homogeneous vector into a pixel. For example, with $f=1000$~px and $(c_x,c_y)=(960,540)$, the point
-$(2,1,10)$ in front of the camera lands at pixel $(1160,640)$, and the point $(4,2,20)$, twice as
-far on the same ray, lands on the same pixel. One image loses the depth. Two images give it back
-(triangulation), and three images can check that the scene is a fixed 3D object.
-
-\subsection{Keypoints and matching (Session 3)}\label{sec:sift}
-
-\paragraph{Detection.} We use the SIFT detector of OpenCV \cite{lowe2004}. It finds blobs and
-corners at several scales, as extrema of differences of Gaussians. A 1080p frame gives many
-thousands of keypoints, mostly on the most textured areas (foliage). We keep at most 4000 per frame,
-spread over the image: the frame is cut into an $8\times8$ grid, each cell keeps its
-$\lceil 4000/64\rceil=63$ strongest keypoints (by detector response), and the total is filled up to
-4000 with the strongest remaining ones. Without this, $F$ and the cameras would only be constrained
-by one region of the image.
-
-\paragraph{Description.} For each kept point, SIFT computes a descriptor of 128 numbers. A
-$16\times16$ window around the point, turned along its main gradient direction and scaled to its
-scale, is cut into $4\times4$ cells, and each cell gives a histogram of gradient orientations over 8
-bins. This descriptor changes little with rotation, scale and brightness.
-
-\paragraph{Matching.} For each point $i$ of frame 1, an exact search (brute force, Euclidean
-distance) finds the two closest descriptors in frame 2, at distances $d_1\le d_2$. We keep the match
-if
-\begin{equation}
-  d_1 < 0.75\,d_2 \qquad\text{(Lowe ratio test)},
-\end{equation}
-which rejects ambiguous points, like one post of a fence that looks like all the others, and if $i$
-is in turn the nearest neighbour of its partner $j$ in frame 1 (mutual check). The result is a list
-of pairs $(\x_i,\x'_i)$, each one believed to be the same scene point seen in the two frames.
-
-\subsection{Measure 0: the image motion}\label{sec:motion}
-
-\paragraph{Definition.} For frame $t$, we match frames $t-10$ and $t$ and take the median, over all
-the matches, of the distance travelled on the screen:
+\paragraph{The image motion.}
+We match the SIFT points of frames $t-10$ and $t$ (Section~\ref{sec:sift}) and take the median
+distance travelled on the screen,
 \begin{equation}
   m_t=\operatorname{median}_i\,\|\x'_i-\x_i\| \quad\text{(pixels)}.
 \end{equation}
-It answers a simple question: \emph{during the last 0.42~s, by how many pixels did the picture
-move?} On \texttt{vid6} its median over the clip is 24.1~px for the real clip and 21.1~px for the
-generated one, so the content moves by about 24 pixels on a frame 1920 pixels wide in 0.42~s. The
-median ignores the few wrong matches. We only record the value when the frame has at least 16
-matches and $F$ could be estimated on them (Section~\ref{sec:F}).
+It is the number of pixels the picture moved during the last 0.42~s; in Figure~\ref{fig:eqm} it goes
+from 7 to 46~px. The more the image moves, the more the perspective changes between frames, the more
+blur there is and the less precise the matches are, so every error grows with $m$. We use $m$ as the
+axis on which we compare the two clips.
 
-\paragraph{How to read it.} This is not a speed in metres per second. The same image motion can come
-from a slow camera close to a wall or from a fast one high above a town, and from a translation or
-a rotation. It is what the other measures \emph{see}. The larger the image motion, the more the
-perspective changes between frames, the more motion blur there is and the less precise the matches
-are, so every error grows with it. For this reason we do not use it as a cue of a generated clip. We
-use it as the variable at which the clips are compared (Section~\ref{sec:stats}).
+\paragraph{The medians mix motion and quality.}
+Take the three-view error on \texttt{vid8} (Figure~\ref{fig:eqm}, right). The median error is
+0.513~px for the real clip and 0.603~px for the generated one, a ratio of 1.17. The generated camera
+also moves 1.58 times more (median motion 15.8 against 10.0~px), and a larger motion alone raises the
+error. The ratio of the medians mixes the two effects.
 
-\subsection{RANSAC (Session 3)}\label{sec:ransac}
-
-Even after the ratio test, some matches are wrong, and a least-squares fit on all of them would be
-ruined. Our RANSAC (\texttt{src/geometry/ransac.py}) is generic. The caller gives a function that
-fits a model on a list of data, a function that returns the residual of every datum for a model,
-the size $s$ of a minimal sample and a threshold $\tau$. The same code serves for $F$ ($s=8$,
-Sampson distance, $\tau=1.5$~px, at most 5000 draws) and for a camera ($s=6$, reprojection error,
-$\tau=2$~px, at most 1000 draws).
-\begin{enumerate}
-  \item Draw $s$ data at random without replacement and fit the model. If the sample is degenerate,
-        draw again.
-  \item Compute the residual $r_i$ of every datum. The inliers are those with $r_i<\tau$.
-  \item Keep the model with the most inliers (on a tie, the one with the smaller sum of inlier
-        residuals), and update the number of draws needed,
-        \begin{equation}
-          N=\frac{\log(1-p)}{\log\bigl(1-(1-e)^s\bigr)},\qquad p=0.99,
-        \end{equation}
-        where $e$ is the share of outliers seen by the best model. $(1-e)^s$ is the chance that one
-        sample contains no outlier, and $N$ draws all fail with probability $(1-(1-e)^s)^N=1-p$. For
-        $F$ with 30\,\% of outliers, $N=78$.
-  \item After the last draw, refit the model by least squares on all its inliers, recompute the
-        inliers, and repeat until they no longer change (at most 3 times).
-\end{enumerate}
-The random draws come from a generator seeded by the global seed, the name of the video and the
-frame index, so a frame always gets the same draws, whatever process computes it.
-
-\subsection{Two views: the fundamental matrix (Sessions 3 and 4)}\label{sec:F}
-
-\paragraph{Epipolar geometry.} A point $\x$ of frame 1 is the image of some 3D point on the ray
-through the first camera centre. Seen from the second camera, this ray is a line, the epipolar line
-$\boldsymbol\ell'=F\x$, and the matching point $\x'$ must lie on it:
+\paragraph{A fit at equal motion.}
+For each metric separately, we fit by least squares, on the frames of both clips,
 \begin{equation}
-  \x^{\prime\top}F\,\x=0 .
+  \log y_t = a + b\,\log m_t + c\,[\text{generated}],
 \end{equation}
-This holds for any static scene. $F$ is a $3\times3$ matrix defined up to scale and of rank 2 (all
-epipolar lines meet at the epipole, $F\mathbf e=0$, $F\T\mathbf e'=0$), so it has 7 degrees of
-freedom.
-
-\paragraph{Normalized 8-point algorithm.} The constraint is linear in the 9 entries $\mathbf f$ of
-$F$. With $\x=(u,v,1)$ and $\x'=(u',v',1)$, each match gives one row of $A\mathbf f=0$:
+where $y_t$ is the value of the metric at frame $t$ (three-view error, texture change or
+high-frequency share), $m_t$ the image motion at the same frame, and $[\text{generated}]$ is 1 for a
+frame of the generated clip and 0 for a frame of the real clip. The fit gives one curve per clip,
+the fitted value $\hat y$ of the metric as a function of the motion:
 \begin{equation}
-  [\,u u',\; v u',\; u',\; u v',\; v v',\; v',\; u,\; v,\; 1\,]\;\mathbf{f}=0 .
+  \hat y_{\text{real}}(m)=A\,m^{b},\qquad \hat y_{\text{generated}}(m)=e^{c}\,A\,m^{b},\qquad A=e^{a}.
 \end{equation}
-We take the $\mathbf f$ of unit norm that minimizes $\|A\mathbf f\|$, which is the right singular
-vector of $A$ with the smallest singular value, reshape it to $3\times3$, and enforce rank 2 by
-setting the smallest singular value of $F$ to zero. In pixel coordinates the entries $uu'$ are about
-$4\cdot10^6$ while the last column is 1, so the system is badly conditioned. As in the course, each
-image is first mapped onto the square $[-1,1]^2$,
+The power law $A\,m^b$ is the simplest increasing curve that becomes a straight line in log scale.
+The fit estimates $b$ from the data; $b\approx0$ means that $y$ does not depend on $m$. The two
+clips share the slope $b$, so on the log-log plot their curves are two parallel lines.
+
+\paragraph{What we compare.}
+We compare the two fitted curves at the same motion $m$. The measured values only serve to fit
+them. At every motion,
 \begin{equation}
-  T=\begin{pmatrix}2/w&0&-1\\0&2/h&-1\\0&0&1\end{pmatrix},\qquad \hat\x=T\x,\quad \hat\x'=T'\x',
+  \frac{\hat y_{\text{generated}}(m)}{\hat y_{\text{real}}(m)}=e^{c},
 \end{equation}
-$\hat F$ is estimated on the normalized points, and $F=T^{\prime\top}\hat F\,T$, scaled to unit norm.
+the vertical gap between the two lines. This is the \emph{ratio at equal motion}. The slope $b$
+comes from how $y$ changes with $m$ \emph{inside} each clip, so it describes the effect of the
+motion alone; dividing every measured $y$ by $m^b$ removes this effect, and $e^c$ is the ratio of
+what remains in the two clips.
 
-\paragraph{Sampson distance.} The residual of RANSAC for $F$ is
-\begin{equation}
-  d_S(\x,\x') = \frac{|\x^{\prime\top} F\x|}{\sqrt{(F\x)_1^2+(F\x)_2^2+(F\T\x')_1^2+(F\T\x')_2^2}} .
-\end{equation}
-The numerator, the algebraic error, has no unit. Dividing it by the norm of its gradient turns it
-into pixels: it is the first-order approximation of the smallest displacement of the two points that
-makes the match satisfy the epipolar constraint \cite{hartley2004}. A match is an inlier below
-1.5~px.
+On \texttt{vid8}, $b=0.354$: when the motion doubles, the error is multiplied by $2^{0.354}=1.28$. A
+motion 1.58 times larger raises the error by $1.58^{0.354}=1.18$, the whole raw ratio of 1.17. The
+fit gives $e^c=0.97$: at equal motion, the two clips of \texttt{vid8} have the same error. On
+\texttt{vid6}, the two cameras move at a similar median speed on the measured frames (20.4~px for the
+real clip and 21.4~px for the generated one), the raw ratio is 1.46 and the fit gives $e^c=1.51$: the gap comes from the clips
+themselves. \texttt{vid6} is the typical case (Section~\ref{sec:results}).
 
-\paragraph{What we use $F$ for.} $F$ alone does not give a measure in the final study
-(Section~\ref{sec:noisy}). The $F$ between frames $t-24$ and $t-12$ selects the matches and gives the
-first two cameras of the three-view test. The $F$ between $t-10$ and $t$ is drawn in the demo as a
-few epipolar lines. They meet at the epipole by construction, so the drawing illustrates $F$ but
-does not test the clip. The main limit of $F$ is that it only constrains a point to a \emph{line}. A
-point that slides along its epipolar line, for example because its depth changes over time, still
-satisfies it. The three-view test constrains the point to a single position.
+The metrics use other frames than $t-10$ and $t$, and $m_t$ stands for the speed of the camera
+around $t$. A drone moves smoothly, so the motion over another window is about proportional to
+$m_t$; a constant factor $k$ only changes $a$ into $a+b\log k$ and leaves $e^c$ unchanged.
 
-\subsection{Measure 1: the three-view reprojection error (Session 7)}\label{sec:tv}
+The shared slope is a simplification. With one slope per clip, the two slopes differ significantly in
+16 of the 34 comparable pair-metric cases, but in every case with a decision the generated / real ratio
+keeps its direction over the whole common range of motion (at one end it is sometimes not
+significant). $e^c$ is the average ratio over this range.
 
-For frame $t$ we use the frames $t-24$, $t-12$ and $t$, which we call views 1, 2 and 3. They are
-0.5~s apart (Figure~\ref{fig:threeview}).
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{equal_motion.png}
+\caption{Equal-motion comparison of the three-view error, log scales. Each dot is one frame, and the
+lines are the fitted values $\hat y$. Left, \texttt{vid6}: both cameras move at a similar median speed and
+the generated line lies 1.51 times above the real one. Right, \texttt{vid8}: the generated clip
+moves more and therefore has larger errors, but its line lies on the line of the real clip
+($e^c=0.97$, against a raw ratio of the medians of 1.17). Grey: the range of motion covered by both
+clips, which holds 80\,\% of the frames for \texttt{vid6} and 62\,\% for \texttt{vid8}.}
+\label{fig:eqm}
+\end{figure}
+
+\paragraph{The two clips must move in a common range.}
+The fit is only trusted where both clouds have points; outside, it would extrapolate. We call a pair
+\emph{not comparable} when less than 30\,\% of all the frames of the two clips, counted
+together, lie in the range of motion covered by both clips. We also drop the frames where a measure failed and those where the camera barely
+moves ($m<0.3$~px).
+
+\paragraph{Uncertainty.}
+Neighbouring frames are almost identical, so they are not independent measurements. We therefore
+use a moving-block bootstrap: each clip is cut into blocks of 12 consecutive frames (0.5~s), blocks
+are drawn at random with replacement until the length of the clip is reached, the fit is redone, and
+this is repeated 2000 times. The 2.5 and 97.5 percentiles of $e^c$ give a 95\,\% interval. If the
+interval is above 1, the generated clip is \emph{higher}; below 1, \emph{lower}; otherwise
+\emph{not different}. We report the plain ratio of the medians the same way.
+
+\paragraph{Across pairs.}
+For each metric we count the pairs where the generated clip is higher, lower or not different. If
+real and generated clips did not differ, each decided pair would go either way with probability
+$1/2$; the two-sided sign test gives the probability $p$ of a split at least as uneven.
+
+% ---------------------------------------------------------------------------
+\section{First metric: the three-view reprojection error}\label{sec:tv}
+
+The idea is simple. Two frames are enough to place a point in 3D. A third frame must then see the
+point exactly where this 3D position says, if the scene is rigid. For frame $t$ we use the frames
+$t-24$, $t-12$ and $t$, which we call views 1, 2 and 3, 0.5~s apart (Figure~\ref{fig:threeview}).
+This section first defines the tools the test needs, then the test itself.
 
 \begin{figure}[!htbp]
 \centering
@@ -642,111 +326,185 @@ precision of the points.}
 \label{fig:threeview}
 \end{figure}
 
-\paragraph{Step 1: tracks.} We match views 1 and 2 and views 2 and 3 (Section~\ref{sec:sift}),
-estimate $F_{12}$ between views 1 and 2 by RANSAC (Section~\ref{sec:F}), and keep the matches that
-fit $F_{12}$ and whose point in view 2 also has a match in view 3. Each kept point is followed over
-the three views: $(\x_1,\x_2,\x_3)$. We need at least 12 tracks, otherwise the frame has no value.
+\subsection{The camera model}\label{sec:camera}
+
+A camera maps a 3D point to a pixel along the ray through its centre. In homogeneous coordinates a
+pixel $(u,v)$ is written $\x=(u,v,1)\T$ and a 3D point $\X=(X,Y,Z,1)\T$, and two proportional vectors
+represent the same point. The projection is a product of matrices,
+\begin{equation}
+  \lambda\,\x = P\,\X,\qquad P=K\,[R\mid\mathbf t],\qquad
+  K=\begin{pmatrix} f&0&c_x\\0&f&c_y\\0&0&1\end{pmatrix},
+\end{equation}
+where $P$ is the $3\times4$ camera matrix, $K$ holds the focal length $f$ and the image centre, $R$
+and $\mathbf t$ give the orientation and position of the camera, and $\lambda$ is the depth of the
+point. We write $\pi(a,b,c)=(a/c,\,b/c)$ for the division that turns a homogeneous vector into a
+pixel. One image loses the depth: all the points of a ray land on the same pixel. Two images give it
+back (triangulation), and three images can check that the scene is a fixed 3D object.
+
+\subsection{Keypoints and matching}\label{sec:sift}
+
+\paragraph{Detection and description.} We use the SIFT detector of OpenCV \cite{lowe2004}, which
+finds blobs and corners at several scales. A 1080p frame gives many thousands of keypoints, mostly
+in the most textured areas. We keep at most 4000, spread over an $8\times8$ grid (the 63 strongest per
+cell, then the strongest remaining ones), so that the geometry is constrained by the whole image.
+Each point gets a descriptor of 128 numbers: histograms of gradient orientations in $4\times4$ cells
+around the point, which change little with rotation, scale and brightness.
+
+\paragraph{Matching.} For each point of frame 1, an exact search finds the two closest descriptors
+in frame 2, at distances $d_1\le d_2$. We keep the match if $d_1<0.75\,d_2$ (Lowe ratio test), which
+rejects ambiguous points such as one post of a fence that looks like all the others, and if the
+point of frame 1 is in turn the nearest neighbour of its partner (mutual check). The result is a list
+of pairs $(\x_i,\x'_i)$, each believed to be the same scene point seen in two frames.
+
+\subsection{RANSAC}\label{sec:ransac}
+
+Even after these checks some matches are wrong, and a least-squares fit on all of them would be
+ruined. Our RANSAC (\texttt{src/geometry/ransac.py}) draws a minimal sample of $s$ data at random,
+fits the model, and counts the inliers, the data whose residual is below a threshold $\tau$. It keeps
+the model with the most inliers and stops after
+\begin{equation}
+  N=\frac{\log(1-p)}{\log\bigl(1-(1-e)^s\bigr)},\qquad p=0.99,
+\end{equation}
+draws, where $e$ is the share of outliers of the best model so far: $(1-e)^s$ is the chance that one
+sample is clean, so $N$ draws all fail with probability $1-p$. The model is then refitted on all its
+inliers. The same code serves for $F$ ($s=8$, $\tau=1.5$~px) and for a camera ($s=6$, $\tau=2$~px).
+The draws are seeded by the video and the frame index, so a frame always gets the same draws.
+
+\subsection{Two views: the fundamental matrix}\label{sec:F}
+
+\paragraph{Epipolar geometry.} A point $\x$ of frame 1 is the image of some 3D point on the ray
+through the first camera centre. Seen from the second camera, this ray is a line, the epipolar line
+$\boldsymbol\ell'=F\x$, and the matching point $\x'$ must lie on it:
+\begin{equation}
+  \x^{\prime\top}F\,\x=0 .
+\end{equation}
+$F$ is a $3\times3$ matrix that sums up the motion of the camera and its internal parameters. It is
+defined up to scale and has rank 2, because all epipolar lines meet at one point, the epipole.
+
+\paragraph{Normalized 8-point algorithm.} The constraint is linear in the 9 entries $\mathbf f$ of
+$F$. With $\x=(u,v,1)$ and $\x'=(u',v',1)$, each match gives one row of $A\mathbf f=0$:
+\begin{equation}
+  [\,u u',\; v u',\; u',\; u v',\; v v',\; v',\; u,\; v,\; 1\,]\;\mathbf{f}=0 .
+\end{equation}
+The unit vector $\mathbf f$ that minimizes $\|A\mathbf f\|$ is the right singular vector of $A$ with
+the smallest singular value; at least 8 matches are needed. We then set the smallest singular value
+of $F$ to zero to enforce rank 2. In pixels the entries $uu'$ are about $10^6$ while the last column
+is 1, so the system is badly conditioned; as in the course, each image is first mapped onto
+$[-1,1]^2$ by a matrix $T$, and $F=T^{\prime\top}\hat F\,T$.
+
+\paragraph{Sampson distance.} The residual of RANSAC for $F$ is
+\begin{equation}
+  d_S(\x,\x') = \frac{|\x^{\prime\top} F\x|}{\sqrt{(F\x)_1^2+(F\x)_2^2+(F\T\x')_1^2+(F\T\x')_2^2}},
+\end{equation}
+the first-order approximation, in pixels, of the smallest displacement of the two points that makes
+the match satisfy the epipolar constraint \cite{hartley2004}.
+
+\paragraph{From two views to three.} $F$ constrains a point to a \emph{line}. A point that slides
+along its epipolar line, for example because its depth changes over time, still satisfies it. The
+three-view test constrains the point to a single position.
+
+\subsection{The test, step by step}
+
+\paragraph{Step 1: tracks.} We match views 1 and 2 and views 2 and 3, estimate $F_{12}$ between views
+1 and 2 by RANSAC, and keep the matches that fit $F_{12}$ and whose point in view 2 also has a match
+in view 3. Each kept point is followed over the three views: $(\x_1,\x_2,\x_3)$. We need at least 12
+tracks, otherwise the frame has no value.
 
 \paragraph{Step 2: two cameras from $F_{12}$.} We know neither the focal length nor the motion of the
 camera, so we take the simplest pair of cameras that agrees with $F_{12}$ \cite[result
 9.14]{hartley2004}:
 \begin{equation}
   P_1=[\,I\mid \mathbf 0\,],\qquad P_2=[\,[\mathbf e']_\times F_{12}\mid \mathbf e'\,],\qquad
-  F_{12}\T\mathbf e'=0,\qquad
-  [\mathbf a]_\times=\begin{pmatrix}0&-a_3&a_2\\a_3&0&-a_1\\-a_2&a_1&0\end{pmatrix}.
+  F_{12}\T\mathbf e'=0,
 \end{equation}
-Here $\mathbf e'$ is the epipole of view 2 (the left singular vector of $F_{12}$ with the smallest
-singular value) and $[\mathbf a]_\times\mathbf b=\mathbf a\times\mathbf b$. The scene we reconstruct
-with these cameras is not the true one. It is the true scene transformed by an unknown invertible
-$4\times4$ matrix $H$, which is called a \emph{projective} reconstruction (the course shows in
-Session~7 that structure from motion is not unique). This does not matter for us, because
-projections do not change: $P\X=(PH^{-1})(H\X)$. If one true camera explains view 3 in the true scene,
-then this camera multiplied by $H^{-1}$ explains it in our reconstruction. So the test needs no
-calibration.
+where $\mathbf e'$ is the epipole of view 2 and $[\mathbf a]_\times\mathbf b=\mathbf a\times\mathbf b$.
+The scene we reconstruct with these cameras is the true scene transformed by an unknown invertible
+$4\times4$ matrix $H$ (a projective reconstruction). The projections stay the same:
+$P\X=(PH^{-1})(H\X)$. If one true camera explains view 3 in the true scene, the same camera times
+$H^{-1}$ explains it in our reconstruction, so the test needs no calibration.
 
-\paragraph{Step 3: triangulation.} Let $\mathbf p_1\T,\mathbf p_2\T,\mathbf p_3\T$ be the rows of a
-camera $P$. From $\lambda\x=P\X$ we get $\lambda=\mathbf p_3\T\X$, $u=\mathbf p_1\T\X/\mathbf p_3\T\X$
-and $v=\mathbf p_2\T\X/\mathbf p_3\T\X$. Multiplying out gives two equations that are linear in $\X$:
+\paragraph{Step 3: triangulation.} With $\mathbf p_1\T,\mathbf p_2\T,\mathbf p_3\T$ the rows of a
+camera $P$, the projection $\lambda\x=P\X$ gives $u=\mathbf p_1\T\X/\mathbf p_3\T\X$ and
+$v=\mathbf p_2\T\X/\mathbf p_3\T\X$, that is two equations linear in $\X$:
 \begin{equation}
   (u\,\mathbf p_3\T-\mathbf p_1\T)\,\X=0,\qquad (v\,\mathbf p_3\T-\mathbf p_2\T)\,\X=0 .
 \end{equation}
-Views 1 and 2 give four equations for the four homogeneous coordinates of $\X$. We stack them in a
-$4\times4$ matrix and take its singular vector with the smallest singular value (all the points are
-solved at once with a batched SVD). For example, with $P_1=[I|\mathbf 0]$ and $P_2=[I|(-1,0,0)\T]$
-(the second camera one unit to the right), the point $(0,0,5)$ is seen at $\x_1=(0,0)$ and
-$\x_2=(-0.2,0)$. View 1 gives $X=Y=0$, and the first equation of view 2 gives $-0.2Z-(X-W)=0$, so
-$Z=5$.
+Views 1 and 2 give four equations for the four homogeneous coordinates of $\X$, solved by singular value
+decomposition (SVD).
 
-\paragraph{Step 4: the camera of view 3 by DLT.} We now know $n$ 3D points $\X_i$ and their
-positions $\x_{3,i}=(x_i,y_i)$ in view 3, and we look for the camera $M$ such that
-$w_i\,\x_{3,i}=M\X_i$. With $M_1,M_2,M_3$ the rows of $M$, eliminating $w_i$ as above gives (course,
-Session 7, ``camera calibration'')
+\paragraph{Step 4: the camera of view 3 by DLT.} We now know 3D points $\X_i$ and their positions
+$\x_{3,i}=(x_i,y_i)$ in view 3, and we look for the camera $M$ with $w_i\,\x_{3,i}=M\X_i$. With
+$M_1,M_2,M_3$ the rows of $M$, eliminating $w_i$ gives the camera calibration equations
 \begin{equation}
-  M_1\X_i-x_i\,M_3\X_i=0,\qquad M_2\X_i-y_i\,M_3\X_i=0 .
+  M_1\X_i-x_i\,M_3\X_i=0,\qquad M_2\X_i-y_i\,M_3\X_i=0 ,
 \end{equation}
-This is linear in the 12 entries of $M$: $A\,\mathrm{vec}(M)=0$, with two rows per point. $M$ has 11
-degrees of freedom (it is defined up to scale), so at least 6 points are needed, and
-$\mathrm{vec}(M)$ is the singular vector of $A$ with the smallest singular value. As for $F$, we
-normalize the points first: the pixels by a similarity $T$ that moves their centre to 0 and their
-mean distance to $\sqrt2$ \cite{hartley1997}, and the homogeneous 3D points to unit norm; then
-$M=T^{-1}\hat M$. Some tracks are wrong, so $M$ is estimated inside RANSAC (samples of 6 points,
-threshold 2~px, at most 1000 draws, refit on the inliers). If fewer than 6 inliers are found, the
-frame has no value.
+linear in the 12 entries of $M$, two per point. $M$ has 11 degrees of freedom, so at least 6 points
+are needed, and the solution is again the singular vector with the smallest singular value, after
+normalizing the points as for $F$. Some tracks are wrong, so $M$ is estimated inside RANSAC.
 
 \paragraph{Step 5: the measure.} For every track,
 \begin{equation}
   e_i=\bigl\|\x_{3,i}-\pi(M\X_i)\bigr\| \quad\text{(pixels)},\qquad
   \text{three-view error of frame }t=\operatorname{median}_i e_i .
 \end{equation}
-This is the reprojection error that bundle adjustment minimizes in the course, for one camera and
-without non-linear refinement. We take the median over all tracks, including those rejected by
-RANSAC, because a scene that deforms creates exactly the points that no camera explains. On
-\texttt{vid6} the median over the clip is 0.44~px for the real clip and 0.64~px for the generated
-one.
+We take the median over all tracks, including those rejected by RANSAC, because a scene that deforms
+creates exactly the points that no camera explains. On the inlier tracks only, the comparison of
+Section~\ref{sec:results} gives the same decision in every pair, with slightly smaller ratios. On
+\texttt{vid6} the median over the clip is
+0.44~px for the real clip and 0.64~px for the generated one.
 
-\paragraph{Why this is a real test.} With $n=300$ tracks, view 3 gives $2n=600$ measurements. The
-camera $M$ has only 11 unknowns and the 3D points are already fixed by views 1 and 2, so 589
-constraints are left that nothing was fitted to satisfy. Each point gives two constraints (be at a
-given position) instead of one for $F$ (be on a line).
+\subsection{How to read it}
 
-\paragraph{What sets the value for a real clip.} Even in a perfectly rigid scene the error is not
-zero. The points are located by SIFT with some error, the triangulation turns this error into an
-error on $\X$, and the camera $M$ is fitted to noisy data. On our real clips the median over the clip
-goes from 0.38 to 1.30~px. We call this level the \emph{noise floor} of the clip. It depends on the
-sharpness and the texture of the scene, and it grows with the image motion (more change of
-perspective and more blur between the views).
+\paragraph{What the test checks.} With 300 tracks, view 3 gives 600 measurements. The camera $M$ has
+11 unknowns and the 3D points are already fixed by views 1 and 2, so 589 constraints are left that
+nothing was fitted to satisfy.
 
-\paragraph{Why 12 frames between the views.} If the views are too close, the two rays of a point are
-almost parallel and the 3D point is badly placed in depth, and a slow drift has no time to build up.
-If they are too far apart, fewer points survive in all three frames. We used 12 frames (0.5~s), the
-middle one of the gaps we had in the pipeline (5, 12 and 24 frames), and did not tune it on the pairs.
+\paragraph{What sets the value for a real clip.} In a rigid scene the error is a \emph{noise floor}:
+SIFT locates the points with some error, the triangulation turns it into an error on $\X$, and $M$ is
+fitted to noisy data. On our real clips the median goes from 0.38 to 1.30~px. The noise floor
+depends on the sharpness and the texture of the scene and grows with the image motion, so we
+compare a generated clip only with the real clip of the same scene, at equal motion.
 
-\paragraph{Why not the epipolar transfer.} A simpler test would place the point in view 3 at the
-intersection of its epipolar lines from views 1 and 2 (the trifocal geometry mentioned in the
-course). Our clips are mostly drones that fly straight ahead. Then the three camera centres are on
-one line, the two epipolar lines are the same line, and their intersection is not defined. The
-camera DLT does not have this problem.
+\paragraph{A gap of 12 frames.} When the views are close, the two rays of a point are almost parallel
+and its depth is badly placed; when they are far apart, few points survive in all three frames. We
+used 12 frames (0.5~s) without tuning it on the pairs. The epipolar transfer, a simpler test,
+intersects the two epipolar lines of a point in view 3. Our drones mostly fly straight ahead, so the
+three camera centres are on one line, the two epipolar lines coincide and their intersection is
+undefined. The camera DLT works in this case.
 
 \paragraph{What else it measures.} Since the error starts at the precision of the SIFT points, it
-also depends on the rendering: sharpness, texture and compression. A blurrier clip has a larger
-error even with a perfect geometry, and so does a clip whose fine texture changes from frame to
-frame, because SIFT then places the same point slightly differently in each frame. We come back to
-this in Sections~\ref{sec:synth} and \ref{sec:limits}.
+also depends on the rendering. A blurrier clip, or a clip whose fine texture changes from frame to
+frame, has a larger error even with a perfect geometry (Section~\ref{sec:limits}).
 
-\subsection{Measure 2: texture change after flow compensation (Sessions 3 and 6)}\label{sec:v3}
+% ---------------------------------------------------------------------------
+\section{Second metric: texture change after motion compensation}\label{sec:v3}
 
 For frame $t$ we compare the frames $a=t-1$ and $b=t$. If we know where every pixel of $a$ went in
-$b$, we can bring $b$ back onto $a$. In a real clip the two then agree up to the sensor noise, while
-in a generated clip part of the fine texture has been redrawn.
+$b$, we can bring $b$ back onto $a$: this is the \emph{motion compensation}, done pixel by pixel inside
+the measure. In a real clip the two frames then agree up to the sensor noise, while in a generated
+clip part of the fine texture has been redrawn. The flow has errors and blur grows with
+speed, so the texture change can still depend on the image motion, and we compare the clips at
+equal motion as for the other two metrics (Section~\ref{sec:stats}). Figure~\ref{fig:texture} shows the
+steps on \texttt{vid6}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{texture_vid6.png}
+\caption{The texture change on \texttt{vid6}, on one frame of each clip whose value is the median of
+its clip. 1: crop of frame $a=t-1$, taken among the most textured areas as the one whose value is
+closest to that of the whole frame. 2: its details $D(a)$. 3: the details of frame $b=t$, read at
+$\x+\mathbf f(\x)$, that is brought back onto $a$ by the flow. 4: the change $r$ divided by the
+detail level of the crop. In the real crop the change sits mostly on the thin stripes of the
+siding; in the generated crop large parts of the grass change.}
+\label{fig:texture}
+\end{figure}
 
 \paragraph{Step 1: optical flow.} The dense Farneb\"ack flow \cite{farneback2003} gives, for every
-pixel $\x$ of $a$, its displacement $\mathbf f(\x)$ to $b$. It is a dense matching, with one match
-per pixel, like the dense stereo matching of Session 6. Around every pixel, it approximates the
-image by a quadratic polynomial $I(\x)\approx\x\T A\x+\mathbf b\T\x+c$. If the image is shifted by
-$\mathbf d$, the linear coefficient becomes $\mathbf b-2A\mathbf d$, so
-$\mathbf d=-\tfrac12A^{-1}(\mathbf b'-\mathbf b)$, averaged over a window. It works on a pyramid to
-follow large motions. Our settings are 3 levels that halve the size, a window of 15~px, 3
-iterations, and a polynomial fitted on $5\times5$ neighbourhoods with $\sigma=1.2$.
+pixel $\x$ of $a$, its displacement $\mathbf f(\x)$ to $b$, one match per pixel. Around every pixel it
+approximates the image by a quadratic polynomial $I(\x)\approx\x\T A\x+\mathbf b\T\x+c$. If the image
+is shifted by $\mathbf d$, the linear coefficient becomes $\mathbf b-2A\mathbf d$, so
+$\mathbf d=-\tfrac12A^{-1}(\mathbf b'-\mathbf b)$, averaged over a window of 15~px and computed on a
+pyramid of 3 levels to follow large motions.
 
 \paragraph{Step 2: forward-backward check.} We compute the forward flow $\mathbf f$ ($a\to b$) and
 the backward flow $\mathbf g$ ($b\to a$). For a pixel that is well followed, going forward and then
@@ -754,185 +512,126 @@ backward comes back to the start. A pixel is kept only if its arrival point is i
 \begin{equation}
   \bigl\|\mathbf f(\x)+\mathbf g\bigl(\x+\mathbf f(\x)\bigr)\bigr\| < 0.5+0.05\,\|\mathbf f(\x)\| .
 \end{equation}
-This removes occlusions (a pixel hidden behind a tree in $b$) and flow failures. For example, with
-$\mathbf f=(5,0)$ and $\mathbf g=(-4.9,0.1)$ at the arrival point, the error is 0.14~px, below the
-0.75~px allowed, and the pixel is kept. If fewer than 100 pixels pass, the frame has no value.
+This removes occlusions (a pixel hidden behind a tree in $b$) and flow failures. If fewer than 100
+pixels pass, the frame has no value.
 
-\paragraph{Step 3: fine texture only.} If we compared the whole images, we would also count changes
-of exposure or of blur. So we only keep the details, the image minus a blurred copy of itself (a
-high-pass filter, Session 2):
+\paragraph{Step 3: fine texture only.} We keep only the details, the image minus a blurred copy of
+itself (a high-pass filter), so that slow changes of brightness such as exposure do not count:
 \begin{equation}
-  D(I)=I-G_{1.5}*I,\qquad G_\sigma(x,y)=\frac{1}{2\pi\sigma^2}e^{-(x^2+y^2)/(2\sigma^2)} .
+  D(I)=I-G_{1.5}*I,
 \end{equation}
-With $\sigma=1.5$~px, $D$ keeps the details of a few pixels, which is the fine texture we want to
-compare.
+where $G_{1.5}$ is a Gaussian of $\sigma=1.5$~px. $D$ keeps the details of a few pixels, which is the
+texture we want to compare.
 
-\paragraph{Step 4: warp and compare.} For every kept pixel we look up $D(b)$ at the arrival point
-(inverse warping, with bilinear interpolation because $\x+\mathbf f(\x)$ falls between pixels,
-Session 3):
+\paragraph{Step 4: warp and compare.} For every kept pixel we read $D(b)$ at the arrival point, with
+bilinear interpolation because $\x+\mathbf f(\x)$ falls between pixels:
 \begin{equation}
   r(\x)=\bigl|D(a)(\x)-D(b)\bigl(\x+\mathbf f(\x)\bigr)\bigr| .
 \end{equation}
 
-\paragraph{Step 5: normalize.} A very textured scene has large details, hence large residuals. We
-therefore divide by the level of detail of frame $a$:
+\paragraph{Step 5: normalize.} A very textured scene has large details, hence large residuals, so we
+divide by the level of detail of frame $a$:
 \begin{equation}
   \text{texture change of frame }t=\frac{\operatorname{median}_{\x\ \text{kept}}\, r(\x)}
   {1.4826\cdot\operatorname{median}_{\x}\,|D(a)(\x)|} .
 \end{equation}
-The factor comes from the normal law. If $z\sim\mathcal N(0,\sigma^2)$, the median of $|z|$ is
-$0.6745\,\sigma$ and $1/0.6745=1.4826$, so the denominator is a robust standard deviation of the
-details (texture and noise) that a few extreme pixels cannot change much. The measure is the share
-of the detail that changes once the motion is compensated. On \texttt{vid6}, its median over the
-clip is 0.27 for the real clip and 0.41 for the generated one.
+For a Gaussian variable the median of $|z|$ is $0.6745\,\sigma$ and $1/0.6745=1.4826$, so the
+denominator is a robust standard deviation of the details. The measure is the share of the detail
+that changes once the motion is compensated. On \texttt{vid6} its median over the clip is 0.27 for
+the real clip and 0.41 for the generated one.
 
-\paragraph{What sets the value for a real clip.} The value is never zero for a real clip. The sensor
-noise is new at every frame and it is part of $D$, the flow is not perfect, and the bilinear
-interpolation slightly smooths $D(b)$. On our real clips the median goes from 0.14 to 0.57, so, as
-for the three-view error, only the comparison with the real clip of the same scene is meaningful.
+\paragraph{What sets the value for a real clip.} Three sources give a real clip its value: the
+sensor noise, new at every frame and part of $D$; the errors of the flow; and the interpolation,
+which slightly smooths $D(b)$. On our real clips the median goes from 0.14 to 0.57, so we compare a
+generated clip only with the real clip of the same scene.
 
-\subsection{Measure 3: high-frequency share of the noise (Sessions 1 and 2)}\label{sec:i1}
+\paragraph{Check on synthetic data.} For a texture translated by 1~px per frame the measure is
+0.001. When fresh fine texture is added at every frame (boiling), it is 0.66.
+
+% ---------------------------------------------------------------------------
+\section{Third metric: high-frequency share of the noise}\label{sec:i1}
+
+Figure~\ref{fig:noise} shows the steps on \texttt{vid6}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{noise_vid6.png}
+\caption{The high-frequency share on \texttt{vid6}, on one frame of each clip whose value is the
+median of its clip. Left: $96\times96$~px zoom at the centre of the frame, and its noise residual
+$\rho$. Middle: power spectrum of $\rho$ on the central $512\times512$ square, in log scale, with the
+zero frequency in the centre; $h$ is the share of the power outside the circle $|f|=0.25$. The
+cross on the axes comes from the horizontal and vertical edges of the scene: it turns with the frame
+when the frame is rotated. Right:
+power of each ring of frequency divided by the mean power, averaged over the 120 frames of each
+clip; the grey band, $|f|>0.25$, is the high-frequency part counted in $h$. The generated noise has more power below 0.25 cycle per pixel and less between 0.35 and
+0.45.}
+\label{fig:noise}
+\end{figure}
 
 \paragraph{Step 1: isolate the noise.} A $3\times3$ median filter replaces every pixel by the median
-of its 9 neighbours. It removes isolated noise but keeps edges, so the residual
+of its 9 neighbours. It removes isolated noise, lines one pixel wide and the tips of corners, and
+keeps wider edges and flat areas. The residual
 \begin{equation}
   \rho=I-\operatorname{median}_{3\times3}(I)
 \end{equation}
-is mostly noise and the finest grain, with almost no edge.
+holds the noise and these finest details.
 
-\paragraph{Step 2: go to frequencies.} Any $N\times N$ image is a sum of waves
+\paragraph{Step 2: go to frequencies.} An $N\times N$ image is a sum of waves
 $\cos\bigl(2\pi(f_xx+f_yy)+\varphi\bigr)$, and the discrete Fourier transform gives the amplitude of
-each one, for $f_x,f_y\in\{-\tfrac12,\dots,\tfrac12-\tfrac1N\}$ cycle per pixel. A frequency
-$|f|=\sqrt{f_x^2+f_y^2}=0.5$ is a pattern that alternates at every pixel, the finest possible (the
-Nyquist limit of Session 2). $|f|=0.25$ is a pattern that repeats every 4 pixels, and $|f|$ near 0
-are slow variations over tens of pixels. We take the central $512\times512$ square of the residual
-and multiply it by a two-dimensional Hann window $w(n)=\tfrac12\bigl(1-\cos\tfrac{2\pi n}{N-1}\bigr)$,
-because a hard cut at the borders would create false high frequencies. Then we compute its FFT
-$\hat\rho$ and its power $|\hat\rho(f)|^2$.
+each one, for $f_x,f_y$ between $-\tfrac12$ and $\tfrac12$ cycle per pixel. $|f|=0.5$ is a pattern
+that alternates at every pixel, the finest possible (the Nyquist limit); $|f|=0.25$ repeats every 4
+pixels; $|f|$ near 0 are slow variations. We take the central $512\times512$ square of the residual,
+multiply it by a Hann window (a hard cut at the borders would create false high frequencies), and
+compute its FFT $\hat\rho$ and its power $|\hat\rho(f)|^2$.
 
 \paragraph{Step 3: the measure.}
 \begin{equation}
   h=\frac{\sum_{|f|>0.25}|\hat\rho(f)|^2}{\sum_{|f|>0}|\hat\rho(f)|^2},
 \end{equation}
-the share of the noise power above 0.25 cycle per pixel. We leave out $f=0$, which is only the mean
-brightness. A noise that is independent from pixel to pixel has a flat spectrum over the square
-$[-\tfrac12,\tfrac12]^2$. The disc $|f|\le0.25$ covers $\pi\cdot0.25^2=0.196$ of it, so
-$h\approx0.80$, and more after the median residual, which removes further low frequencies.
+the share of the noise power above 0.25 cycle per pixel. A noise independent from pixel to pixel has
+a flat spectrum over the square $[-\tfrac12,\tfrac12]^2$, and the disc $|f|\le0.25$ covers
+$\pi\cdot0.25^2=0.196$ of it, so its share would be 0.80. The median residual also removes part of
+the low frequencies of such a noise, and our measure gives 0.94 on it (check below).
 
-\paragraph{Why a generator gives a lower value.} A generator enlarges a coarse latent grid.
-Enlarging means interpolating, that is filtering with a smoothing reconstruction kernel (Session 2).
-An image enlarged by a factor 2 has almost no content above 0.25 cycle per pixel, which is the
-Nyquist limit of the small grid. That is why we put the cut at 0.25. The decoder of a generator
-learns to add details, but the grain at the scale of a pixel stays weaker than the one of a real
-sensor. On \texttt{vid6}, $h$ is 0.71 for the real clip and 0.65 for the generated one.
+\paragraph{Why a generator gives a lower value.} A generator enlarges a coarse latent grid, and
+enlarging means interpolating, that is smoothing. An image enlarged by a factor 2 has almost no
+content above 0.25 cycle per pixel, the Nyquist limit of the small grid, which is why we put the cut
+there. The decoder learns to add details, but the grain at the scale of one pixel stays weaker than
+that of a real sensor. The latent grid of open video generators is 8 or more times smaller in each
+direction and the decoder is learned, so the cut at 0.25 is the simplest choice and does not model a
+specific decoder. On \texttt{vid6}, $h$ is 0.71 for the real clip and 0.65 for the generated
+one.
 
-\paragraph{What sets the value for a real clip.} A real clip does not reach the value of pure white
-noise: on our real clips $h$ goes from 0.49 to 0.77. The demosaicing of the sensor (Session 1), the
-processing of the camera and the compression already correlate neighbouring pixels. This is also why
-the comparison has to be made with the real clip of the same scene, and why the encoding chain
-before our normalization matters (Section~\ref{sec:limits}).
+\paragraph{What sets the value for a real clip.} On our real clips $h$ goes from 0.49 to 0.77, below
+the 0.94 of an independent noise, because the demosaicing of the sensor, the processing of the
+camera and the compression already correlate neighbouring pixels.
 
-\subsection{Comparing two clips}\label{sec:stats}
-
-\paragraph{Raw ratio.}
-For each measure we take the median over the frames of each clip and the ratio generated / real.
-Its 95\,\% interval comes from a moving-block bootstrap of the frames. Each clip is cut into blocks
-of 12 consecutive frames (0.5~s), blocks are drawn at random with replacement until the length of
-the clip is reached, the ratio is recomputed, and this is repeated 2000 times. The interval is given
-by the 2.5 and 97.5 percentiles. We draw blocks and not single frames because neighbouring frames are
-almost identical, so they are not independent measurements, and drawing single frames would make the
-interval too narrow. Each clip is resampled on its own.
-
-\paragraph{At equal motion.}
-On the frames of both clips with an image motion $m$ above 0.3~px, we fit
-\begin{equation}
-  \log y = a + b\,\log m + c\,[\text{generated}]
-\end{equation}
-by least squares, where $y$ is the measure and $[\text{generated}]$ is 1 for a frame of the
-generated clip and 0 otherwise. This model assumes $y\approx A\,m^{b}$ for the real clip and
-$y\approx A\,m^{b}\,e^{c}$ for the generated one. The slope $b$, shared by the two clips, absorbs the
-effect of the motion, and $e^{c}$ is the generated / real ratio at equal image motion. For example,
-if at 10~px of motion the real clip has an error of 0.3~px and the generated one 0.5~px,
-$e^c\approx1.67$. The interval comes from the same block bootstrap. The fit would extrapolate if the
-two clips moved in different ranges, so we call a pair \emph{not comparable} when less than 30\,\% of
-the frames of both clips lie in the range of motion common to both.
-
-\paragraph{Across pairs.}
-For each measure we count the pairs where the generated clip is significantly higher (interval
-above 1), significantly lower (interval below 1) or not different. We then apply a two-sided sign
-test: if real and generated clips did not differ, each pair would go either way with probability
-$1/2$.
-
-\subsection{Implementation and tests}
-
-The measures of a clip are computed once, in parallel over chunks of frames (one process per chunk,
-SIFT computed once per frame and reused), and saved in \texttt{results/demo/cache/} under a key made
-of the normalized file, the settings and the code version. The demo and the pair study read the same
-cache and call the same functions, so they give the same numbers. The 57 unit tests
-(\texttt{tests/}) check the geometry on synthetic scenes with known ground truth (our $F$ against
-OpenCV, exact triangulation and DLT on clean data, RANSAC with outliers), the four measures on
-synthetic clips where the answer is known (Section~\ref{sec:synth}), the statistics, and the
-decision rules of the demo.
+\paragraph{Check on synthetic data.} For independent Gaussian noise (like a sensor) the share is
+0.94. For the same noise drawn on a grid twice coarser and enlarged bilinearly (like a decoder), it
+is 0.49.
 
 % ---------------------------------------------------------------------------
-\section{Checking the measures on synthetic data}\label{sec:synth}
+\section{Results on 15 pairs at 1080p}\label{sec:results}
 
-Before testing a prediction on real clips, we checked that each measure reacts to what it is
-supposed to measure, on synthetic data where we know the answer.
-
-\paragraph{Geometry core.}
-On synthetic two-view scenes with a known $F$, our RANSAC + normalized 8-point estimate finds all
-the true inliers with 30\,\% of outliers (Figure~\ref{fig:synth}) and matches the OpenCV estimate,
-and the normalization reduces the error under noise. Triangulation and camera DLT recover the ground
-truth on noise-free data (tests in \texttt{tests/}).
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=0.6\linewidth]{geometry_synthetic.png}
-\caption{Synthetic pair with 30\,\% of outliers: inliers found by our RANSAC (green) with their
-epipolar lines, and outliers (red). Median epipolar distance to the clean points: 0.14~px.}
-\label{fig:synth}
-\end{figure}
-
-\paragraph{Prediction 1: geometry against rendering.}
-\texttt{src/geometry/synth\_video.py} renders a textured rigid scene seen by a moving camera, then
-the same clip blurred ($\sigma=1.5$, so only the rendering changes), and the same scene slowly
-deformed (a 3D drift of 4~px over the clip). The growth of the three-view error between the gaps
-$k=5$ and $k=24$ is 1.43 for the clean clip, 1.40 for the blurred one and 3.12 for the drifting one.
-So a deforming scene does raise the error as predicted, and the growth with the gap separates it
-from a simple change of sharpness.
-
-\paragraph{Prediction 2: texture change.}
-For a texture translated by 1~px per frame, the measure is 0.001. When fresh fine texture is added
-at every frame (boiling), it is 0.66.
-
-\paragraph{Prediction 3: high-frequency share.}
-For a flat image with independent Gaussian noise (like a sensor noise), the share is 0.94. For the
-same noise drawn on a grid twice coarser and upsampled bilinearly (like a decoder), it is 0.49.
-
-% ---------------------------------------------------------------------------
-\section{Checking the predictions on 15 pairs}
-
-Table~\ref{tab:summary} and Figure~\ref{fig:heatmap} give all the results. We go through the
-predictions one by one.
+Table~\ref{tab:summary} and Figure~\ref{fig:heatmap} give all the results.
 
 \begin{table}[!htbp]
 \centering\small
-\caption{Generated / real ratio of the medians over the frames, 15 pairs. Higher / lower: 95\,\%
-bootstrap interval above / below 1. At equal motion: the pairs whose motions overlap (at least
-30\,\% of the frames in the common range). The sign test counts the pairs with a ratio above 1.
-Expected: the direction given by the physics.}
+\caption{Generated / real comparison on the 15 pairs at 1080p. Raw: median over the pairs of the
+ratio of the medians. At equal motion: number of pairs where the 95\,\% interval of $e^c$ is above 1
+(higher), below 1 (lower) or contains 1 (same), among the comparable pairs; sign test on the pairs
+with a decision. Expected: the direction given by the physics.}
 \label{tab:summary}
-\begin{tabular}{@{}llccccccc@{}}
+\begin{tabular}{@{}llccccc@{}}
 \toprule
- & & \multicolumn{4}{c}{raw, 15 pairs} & \multicolumn{3}{c}{at equal motion} \\
-\cmidrule(lr){3-6}\cmidrule(l){7-9}
-Measure & expected & median ratio & higher & lower & sign test $p$ & higher & lower & same \\
+ & & raw & \multicolumn{4}{c}{at equal motion} \\
+\cmidrule(l){4-7}
+Metric & expected & median ratio & higher & lower & same & sign test $p$ \\
 \midrule
-Image motion & -- & 0.69 & 1 & 10 & 0.001 & -- & -- & -- \\
-Three-view error & higher & 1.54 & 11 & 1 & 0.12 & 9 & 0 & 3 \\
-Texture change & higher & 1.16 & 6 & 2 & 0.04 & 8 & 0 & 3 \\
-High-frequency share & lower & 0.88 & 1 & 14 & 0.001 & 1 & 10 & 0 \\
+Image motion & -- & 0.69 & -- & -- & -- & -- \\
+Three-view error & higher & 1.54 & 9 & 0 & 3 & 0.004 \\
+Texture change & higher & 1.16 & 8 & 0 & 3 & 0.008 \\
+High-frequency share & lower & 0.88 & 1 & 10 & 0 & 0.012 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -940,101 +639,153 @@ High-frequency share & lower & 0.88 & 1 & 14 & 0.001 & 1 & 10 & 0 \\
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{pair_heatmap.png}
-\caption{Generated / real ratio of the medians, per pair (columns) and measure (rows). Red: higher
-in the generated clip, blue: lower; $*$: the 95\,\% interval excludes 1.}
+\caption{Generated / real ratio of the medians, per pair (columns) and metric (rows). Red: higher
+in the generated clip, blue: lower; $*$: the 95\,\% interval excludes 1. These are the raw ratios,
+before the equal-motion fit. The two \texttt{vid5} pairs and \texttt{vid16} are not comparable at
+equal motion (Section~\ref{sec:stats}) and do not enter the counts of Table~\ref{tab:summary}.}
 \label{fig:heatmap}
 \end{figure}
 
-\paragraph{Comparing at equal motion is necessary.}
-The errors do grow with the motion. Within a pair, the slope $b$ of the log three-view error against
-the log motion is positive in 13 of 15 pairs (median 0.20). For the high-frequency share the slope is
-close to zero (median 0.01), so the correction changes little. For the texture change the slope goes
-from $-0.41$ to $0.81$ depending on the pair (median $-0.02$), so the correction can move the ratio
-in both directions. The generated camera also moves differently. From the same first and last
-frames, it moves less in 10 of 15 pairs (median ratio 0.69), more in one (\texttt{vid8}, 1.53), and
-about the same in four. Since the generated clips mostly move less, a raw comparison of the
-three-view error is biased \emph{in favour of} the generated clips.
+\paragraph{The generated camera moves less, so equal motion matters.}
+From the same first and last frames, the generated camera moves less in 10 of 15 pairs (median ratio
+0.69), more in one (\texttt{vid8}, 1.53), and about the same in four. The two clips of a pair last
+the same time (within 1~s). Over the whole files, first and last 0.5~s included, the generated clip
+covers a median 0.60 of the image path of the real clip, at an even pace: the first and the last
+0.5~s hold 1 to 11\,\% of the path in both clips, so the generated camera does not catch up at the
+end. The generator reaches its last frame with less image motion than the real camera; we have not
+checked how close this frame is to the real one. Within a pair, the slope $b$
+of the three-view error against the motion is positive in 13 of 15 pairs. Since the generated clips
+mostly move less, a raw comparison of the three-view error is biased \emph{in favour of} the
+generated clips.
 
-\paragraph{Prediction 1: the three-view error is higher in the generated clip.}
+\paragraph{First metric: the three-view error is higher in the generated clip.}
 At equal motion, in the 12 comparable pairs, the error of the generated clip is higher in 9 (ratios
-1.51 to 2.09), never lower, and not different in three (\texttt{vid8}, 0.97 [0.86; 1.08];
-\texttt{vid10}, 1.02 [0.76; 1.28]; \texttt{vid15}, 0.94 [0.88; 1.02]). A sign test on the 9 decided
-pairs gives $p=0.004$. If we count \texttt{vid14} only once (its two generations share the real
-clip), we get 8 of 8 scenes and $p=0.008$. Raw, the error is higher in 11 pairs (median ratio 1.54).
-Three pairs are not comparable. In the two \texttt{vid5} pairs the generated camera moves 2 to 3
-times less, and in \texttt{vid16} the two ranges of motion do not overlap at all. In \texttt{vid16}
-the generated camera moves 2.4 times less (13.7 against 33.0~px) and still has an error 2.2 times
-larger. The motion bias goes against this gap, but our rule does not count the pair. \texttt{vid12}
-is just above the overlap threshold (31\,\%).
+1.51 to 2.09), never lower, and not different in three (\texttt{vid8}, 0.97; \texttt{vid10}, 1.02;
+\texttt{vid15}, 0.94). Counting \texttt{vid14} once, since its two generations share the real clip,
+gives 8 of 8 scenes ($p=0.008$). Three pairs are not comparable: in the two \texttt{vid5} pairs the
+generated camera moves 2 to 3 times less, and in \texttt{vid16} the ranges of motion do not overlap
+at all, although its generated camera moves 2.4 times less and still has an error 2.2 times larger.
 
-\paragraph{Prediction 2: the texture changes more after compensation.}
-At equal motion, the fine texture of the generated clip changes more in 8 of the 11 comparable pairs,
-never less, with no difference in three (\texttt{vid8}, \texttt{vid9}, \texttt{vid21}). Raw, the
-only two pairs where it is lower are the two \texttt{vid5} pairs, which are not comparable. Across
-pairs, the texture-change ratio follows the three-view ratio (Spearman $\rho=0.51$ on the raw
-ratios). There are two ways to read this. Generators that redraw the texture more may also keep the
-3D scene less well, or the boiling texture moves the SIFT points and raises the three-view error by
-itself (Section~\ref{sec:tv}). With our data we cannot separate the two.
+\paragraph{Second metric: the texture changes more after compensation.}
+At equal motion, the fine texture of the generated clip changes more in 8 of the 11 comparable
+pairs, never less, with no difference in three (\texttt{vid8}, \texttt{vid9}, \texttt{vid21}).
+Across pairs, the texture ratio follows the three-view ratio (Spearman $\rho=0.51$ on the raw
+ratios). Either generators that redraw the texture more also keep the 3D scene less well, or the
+boiling texture moves the SIFT points and raises the three-view error by itself; our data cannot
+separate the two.
 
-\paragraph{Prediction 3: the generated noise has less energy at high frequency.}
-The high-frequency share of the noise is lower in the generated clip in 14 of 15 pairs (ratios 0.72
-to 0.94, sign test $p=0.001$), and in 12 of 13 scenes. The exception is \texttt{vid10} (1.10). The
-effect is not due to motion blur: the real clips move more, and blur would lower \emph{their} share,
-not the generated one.
+\paragraph{Third metric: the generated noise has less energy at high frequency.}
+The high-frequency share is lower in the generated clip in 14 of 15 pairs raw (ratios 0.72 to 0.94)
+and in 10 of the 11 comparable pairs at equal motion. The exception is \texttt{vid10} (1.10): at
+equal motion, it is the only case in the whole study that goes against a prediction. Motion blur
+works against this result: the real clips move more, and blur lowers \emph{their} share.
 
-\paragraph{Some pairs.}
-\texttt{vid15} is the closest pair: same motion (ratio 0.96), three-view error 0.94 and texture change
-1.03 at equal motion, and only the noise is clearly smoother (0.94). \texttt{vid8} is the only pair
-where the generated camera moves more (1.53), and its three-view error is not different.
+% ---------------------------------------------------------------------------
+\section{Stress test: the same pairs at 720p}\label{sec:720}
+
+To see down to which quality the comparison works, we brought the same 30 original files down to a
+short side of 720~px instead of 1080 (a factor $2/3$, same filter and encoder,
+\texttt{configs/pair\_study\_720.yaml}) and ran the study again with no other change.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{The same comparison at 1080p and at 720p. Raw: median ratio of the medians. Counts at equal motion: higher / lower / same
+among the comparable pairs (12 for all metrics at 720p). Sign test on the pairs with a decision.}
+\label{tab:720}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{1080p} & \multicolumn{3}{c}{720p} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Metric & raw & higher/lower/same & $p$ & raw & higher/lower/same & $p$ \\
+\midrule
+Image motion & 0.69 & -- & -- & 0.80 & -- & -- \\
+Three-view error & 1.54 & 9/0/3 & 0.004 & 1.31 & 9/1/2 & 0.021 \\
+Texture change & 1.16 & 8/0/3 & 0.008 & 1.06 & 5/3/4 & 0.73 \\
+High-frequency share & 0.88 & 1/10/0 & 0.012 & 0.96 & 2/9/1 & 0.065 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The three-view error survives.} At 720p the generated clip still has the higher error in 9
+of the 10 decided pairs ($p=0.021$). The gaps are smaller (median raw ratio 1.31 instead of 1.54),
+and one pair now goes the other way (\texttt{vid8}, 0.91, interval $[0.84;\,1.00]$). It is the most
+robust of our three metrics. The fact that part of the gap disappears at 720p fits the idea that some of it,
+at 1080p, comes from the rendering of the finest detail, but we have not tested this.
+
+\paragraph{The two pixel-level metrics lose their signal.} The texture change no longer has a
+direction (5 higher, 3 lower), and the high-frequency share is only lower in 9 of 11 decided pairs
+($p=0.065$), with ratios much closer to 1 (median 0.96 instead of 0.88). We think the downscaling is
+the cause. It averages neighbouring pixels in both clips, which removes the grain at the scale of one
+1080p pixel, where real and generated clips differ the most. At 720p, our band above 0.25 cycle per
+pixel holds patterns of 3 to 6 pixels of the 1080p frame, where we think the smoothing of the decoder
+matters less. In the same way, the high-pass filter of the texture metric ($\sigma=1.5$~px at 720p)
+now keeps details of about 2.25~px of the 1080p frame, coarser than the boiling grain.
+
+\paragraph{In which range of quality the comparison works.} On our pairs, all three metrics separate
+real and generated clips at 1080p. At 720p only the three-view error does. On ViF-Bench, at 256
+pixels, the geometric gap vanished at equal motion and the frequency features were weak (ROC AUC 0.56),
+but its clips and generators are different, so this last point is only an indication. Our three rules therefore need about 1080p; at 720p only the geometric
+rule can be trusted, and since the verdict of the demo needs two rules out of three, we expect it to
+give no decision more often (we have not run it at 720p).
 
 % ---------------------------------------------------------------------------
 \section{Demo}\label{sec:demo_res}
 
-\texttt{python demo.py REAL FAKE} writes a 20~s video of $1920\times1080$ pixels with the two clips
-side by side and one method per chapter drawn on every frame (Figure~\ref{fig:demo}). Below the
-frames, a table gives the four values of both clips, updated at every frame (running median), and
-their curves over the clip. The clip is slowed down so that it fills all the chapters. The values
-are measured on every frame by the code of the study, so the demo and the study give the same
-numbers.
+\texttt{python demo.py REAL FAKE} writes a 15~s video of $1920\times1080$ pixels with the two clips
+side by side and one method per chapter drawn on every frame (Figures~\ref{fig:demo}
+and~\ref{fig:verdict}). Below the
+frames, a table gives the values of both clips, updated at every frame, and their curves. The values
+are measured by the code of the study, so the demo and the study give the same numbers.
 
-\paragraph{Decision of the three rules, at every frame.}
-The bottom line of every frame applies the three predictions as decision rules
-(\texttt{src/demo/verdict.py}), without using the names of the clips. The generated clip is the one
-with the larger three-view error, the larger texture change and the smaller high-frequency share.
-With the frames seen so far, each rule computes the ratio of the two clips at equal motion
-(Section~\ref{sec:stats}) and votes for one clip. A rule does not vote when the ratio is within
-5\,\% of 1 (about the size of the RANSAC noise), when the motions overlap on less than 30\,\% of the
-frames, or when fewer than 24 frames are measured. The three rules have the same weight, and the
-image motion does not vote. The clip named by at least two rules is framed in orange as ``generated
-according to our rules'', so the viewer sees whether the decision settles or changes while the clips
-play. The last chapter gives the final decision with the ratio of each rule and its 95\,\% bootstrap
-interval. This compares two clips of the same scene. It is not a detector, and on a single clip it
-says nothing.
+\paragraph{Decision of the three rules.}
+The bottom line of every frame applies the three predictions as rules (\texttt{src/demo/verdict.py}),
+without using the names of the clips: the generated clip is the one with the larger three-view
+error, the larger texture change and the smaller high-frequency share. With the frames seen so far,
+each rule computes the ratio of the two clips at equal motion (Section~\ref{sec:stats}) and votes for
+one clip. A rule does not vote when the ratio is within 5\,\% of 1 (about the size of the RANSAC
+noise), when less than 30\,\% of the frames lie in the common range of motion, or when fewer than 24 frames are
+measured. The clip named by at least two rules is framed in gold, so the viewer sees whether the
+decision settles while the clips play. The rules need the two clips of one scene.
 
 \paragraph{On the 15 pairs.}
-At the end of the clip, the rules name the generated clip in 8 pairs and never name the real one.
-In the 7 other pairs there is no decision. In the two \texttt{vid5} pairs and in \texttt{vid16} the
-motions never overlap enough. In \texttt{vid12} only the three-view rule can vote (the other two are
-just under the overlap threshold). In \texttt{vid8}, \texttt{vid10} and \texttt{vid15} the rules
-disagree or the gaps are under 5\,\%. While the clips play, the decision names the real clip for a
-while in two pairs (\texttt{vid8} from 6.0 to 8.5~s, \texttt{vid10} from 3.1 to 4.8~s) and then goes
-back to no decision.
+At the end of the clip, the rules name the generated clip in 8 pairs and never name the real one. In
+the 7 other pairs there is no decision: in the two \texttt{vid5} pairs and in \texttt{vid16} the
+motions never overlap enough, in \texttt{vid12} only the three-view rule can vote, and in
+\texttt{vid8}, \texttt{vid10} and \texttt{vid15} the rules disagree or the gaps are under 5\,\%.
+While the clips play, the decision names the real clip for a while in two pairs (\texttt{vid8} from
+6.0 to 8.5~s, \texttt{vid10} from 3.1 to 4.8~s) and then goes back to no decision.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=0.77\linewidth]{demo_v1.jpg}\\[4pt]
+\includegraphics[width=0.77\linewidth]{demo_three_view.jpg}\\[4pt]
+\includegraphics[width=0.77\linewidth]{demo_texture.jpg}
+\caption{Demo frames on \texttt{vid6} (real clip on the left, generated clip on the right). Top:
+matches between $t-10$ and $t$ (red: fit $F$, grey: rejected) and epipolar lines (white), almost
+parallel because the image moves vertically and the epipole lies 11\,000 to 17\,000~px from the
+image centre. Middle: three-view test, points followed over three frames and reprojection errors
+(cyan, $\times20$). Bottom: texture change, detail that changes once frame $t-1$ is brought onto
+frame $t$ by the flow (colour) and pixels removed by the forward-backward check (white). The gold
+frame marks the clip that the rules name as generated, and the table
+gives the values of both clips with their curves.}
+\label{fig:demo}
+\end{figure}
+
+\begin{figure}[!tbp]
+\ContinuedFloat
+\centering
+\includegraphics[width=0.8\linewidth]{demo_i1.jpg}
+\caption{(continued) Noise residual and its spectrum (outside the circle: high frequency).}
+\end{figure}
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=0.49\linewidth]{demo_v1.jpg}\hfill
-\includegraphics[width=0.49\linewidth]{demo_three_view.jpg}\\[4pt]
-\includegraphics[width=0.49\linewidth]{demo_i1.jpg}\hfill
-\includegraphics[width=0.49\linewidth]{demo_verdict.jpg}
-\caption{Demo frames on \texttt{vid6}. Top left: matches between $t-10$ and $t$ (red: fit $F$,
-grey: rejected) and epipolar lines (green). Top right: three-view test, points followed over three
-frames and reprojection errors (yellow, $\times20$). Bottom left: noise residual and its spectrum
-(outside the circle: high frequency). Bottom right: final decision, the three rules name
-\texttt{vid6fake} (three-view error 1.51 times higher at equal motion [1.41; 1.63], texture change
-2.00 times higher, high-frequency share 0.92 times lower). The bottom line of every frame gives the
-decision with the frames seen so far: at $t=1$~s too few frames are measured, at 2~s the motions
-do not overlap enough yet, and \texttt{vid6fake} is named from 3~s on.}
-\label{fig:demo}
+\includegraphics[width=0.8\linewidth]{demo_verdict.jpg}
+\caption{Last chapter of the demo on \texttt{vid6}: values of both clips (median over the clip), their
+curves frame by frame, and the final decision. The three rules name \texttt{vid6fake}: three-view
+error 1.51 times higher at equal motion [1.41; 1.63], texture change 2.00 times higher [1.73; 2.46],
+high-frequency share 0.92 times lower [0.91; 0.93].}
+\label{fig:verdict}
 \end{figure}
 
 % ---------------------------------------------------------------------------
@@ -1042,55 +793,56 @@ do not overlap enough yet, and \texttt{vid6fake} is named from 3~s on.}
 
 \paragraph{Geometry or rendering?}
 At equal motion, a higher three-view error means that the points of the generated clip are less
-well explained by one rigid scene seen by three cameras. Two causes can give this result. Either the
-scene deforms between frames, which is prediction 1, or the points are less precisely located
-because the rendering is different (sharpness, compression, or a texture that boils and moves the
-SIFT points). The synthetic check separates the two causes through the growth of the error with the
-gap, but the study uses the per-frame value. On real pairs we have not separated them yet. The next
-step would be to compare the growth on the pairs, or to use a control where the geometry is known to
-be real, such as a real clip passed through the decoder of a diffusion model.
+well explained by one rigid scene. Two causes can give this: the scene deforms between frames, which
+is the prediction, or the points are less precisely located because the rendering differs
+(sharpness, compression, or a boiling texture that moves the SIFT points). On synthetic clips, the
+growth of the error between gaps of 5 and 24 frames separates the two: it is 1.43 for a textured
+rigid scene seen by a moving camera, 1.40 for the same clip blurred, and 3.12 when the scene slowly
+deforms (a 3D drift of 4~px over the clip). The study uses the per-frame value, and on real pairs we
+have not separated the two causes yet. A control where the geometry is known to be real, such as
+a real clip passed through the decoder of a diffusion model, would answer this.
 
-\paragraph{How the measures were chosen.}
-As explained in Section~\ref{sec:selection}, we kept four measures out of eleven, looking at the
-same 15 pairs. The predictions come from the physics, but the 15 pairs are a consistent check and
-not an independent confirmation. New pairs, measured without changing anything, are needed for that.
+\paragraph{Next step: new pairs.}
+Each measure comes from a physical prediction about the direction of the gap. We also tried other
+measures on these 15 pairs before keeping these three, so the $p$-values of
+Section~\ref{sec:results} are somewhat optimistic. The code and the settings are now fixed: running
+them unchanged on new pairs gives an independent confirmation.
 
-\paragraph{Fragile pairs.}
-Two settings changed between the first and the final run. The first version kept 6~s per clip and
-cropped the bottom 10\,\%, and the final one keeps the whole clip without crop. This moved
-\texttt{vid8} from ``real higher'' (0.86) to ``no difference'' (0.97), and \texttt{vid12} from ``not
-comparable'' to ``generated higher'', because the longer clip gave enough common motion. The
-three-view error also depends on the random draws of RANSAC: an unrelated change in the code changed
-the draws and moved the ratios by up to 0.06. Differences of about 5\,\% on this measure should not
-be interpreted.
+\paragraph{Small differences.}
+The three-view error depends on the random draws of RANSAC: an unrelated change in the code changed
+the draws and moved the ratios by up to 0.06. Differences of about 5\,\% on this metric should not be
+interpreted.
 
 \paragraph{Few pairs and confounders.}
 15 pairs from 13 scenes is not much, and the two generations of \texttt{vid14} and the two generators
 of \texttt{vid5} share their real clip. Four real clips were converted from 30 to 24~fps by dropping
-frames, which changes the motion between consecutive frames and may affect the texture change. The
-encoding chain before our normalization is also different for real and generated clips (stock camera
-against the platform of the generator), and this may lower the high-frequency share of the
-generated noise. Finally, we never measured two real clips against each other, so we do not know how
-often the rules would name one of two real clips.
+frames, which may affect the texture change. The encoding chain before our normalization differs
+between real and generated clips (stock camera against the platform of the generator), which may
+lower the high-frequency share of the generated noise. Finally, we never compared two real clips
+with each other, so we do not know how often the rules would name one of two real clips.
 
 % ---------------------------------------------------------------------------
 \section{Conclusion}
 
-Starting from the physics of a camera, we predicted three differences between a real clip and a
-clip generated from it: a scene that is less rigid over three views, a texture that changes after
-motion compensation, and a smoother noise. With the tools of the course, implemented by us and
-checked on synthetic data, we measured 15 pairs of the same scenes at equal image motion. All three
-predictions hold and no pair contradicts them. The three-view reprojection error is higher in the
-generated clip in 9 of the 12 comparable pairs, the texture change in 8 of 11, and the
-high-frequency share of the noise is lower in 14 of 15. The generated camera also moves less, which
-is why the comparison has to be made at equal motion. Along the way we learned that many measures
-which look good on paper depend more on the scene than on the generator, and that a public
-benchmark at low resolution could not show sub-pixel effects. Two questions remain open: whether
-the three-view gap comes from the 3D scene or from the rendering, and whether the results hold on
-new pairs.
+Starting from the physics of a camera, we predicted three differences between a real clip and a clip
+generated from it: a scene that is less rigid over three views, a texture that changes after motion
+compensation, and a smoother noise. Because every error grows with the image motion, we compared the
+clips at equal motion, with a least-squares fit on the clouds of per-frame points. With the tools
+of the course, implemented by us and checked on synthetic data, we measured 15 pairs at 1080p. The
+three-view error is higher in the generated clip in 9 of the 12 comparable pairs, the texture change
+in 8 of 11, and the high-frequency share of the noise is lower in 10 of 11. At 720p only the
+three-view error still separates the clips, and at 256 pixels the cues were too weak to use. Two questions remain
+open: whether the three-view gap comes from the 3D scene or from the rendering, and whether the
+results hold on new pairs.
 
 % TODO: work split between the two authors
 
+\section*{AI statement}
+We used Claude Opus 5.5 (Anthropic), through Claude Code, to write and debug code, and as a source
+of proposals for the possible metrics. We chose the metrics that we kept, and we take responsibility
+for the content of this report. Every number in this report comes from running our code.
+
+\renewcommand{\bibfont}{\small}
 \bibliographystyle{plainnat}
 \bibliography{references}
 

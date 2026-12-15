@@ -6,5 +6,5 @@ ransac:
   max_iters: 5000
 
 fundamental:
-  normalization: course   # course: T maps the image to [-1, 1]^2 (EP4 slide 103) | hartley
+  normalization: course   # course: T maps the image to [-1, 1]^2 | hartley
   threshold_px: 1.5       # Sampson distance threshold for inliers (about 3 sigma for 0.5 px noise)

@@ -1,4 +1,3 @@
-# Cours : hors cours (reproductibilité) : lecture des configs YAML et graines aléatoires
 """we made this file so that every script reads its settings the same way. all the numbers of the
 project, like thresholds, frame gaps, the crop or the fps, live in the yaml files of configs/ and
 not in the code, so a run can be done again exactly. we also fix the random seeds here, because

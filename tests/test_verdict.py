@@ -1,4 +1,3 @@
-# Cours : Session 7 : tests de la décision des trois règles de la démo
 """we made this file to check src/demo/verdict.py on made-up series where we know the answer. a larger
 value at equal motion must be seen, more motion alone must not count as a difference, the three rules
 must name the generated clip on either side, and they must stay silent when the motions differ too
